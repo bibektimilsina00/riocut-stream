@@ -47,7 +47,10 @@ export function createAuthConfig(opts: AuthFactoryOptions = {}): NextAuthConfig 
     const signIn = opts.signInPage ?? '/login';
     const protectedPaths = opts.protectedPaths ?? ['/dashboard', '/watchlist', '/watch-party'];
     const adminPaths = opts.adminPaths ?? [];
-    const cookies = buildCookies(opts.cookieDomain);
+    // Default to the env so every app's middleware and route handler agree on one
+    // cookie. A middleware without it set a second, host-only session cookie of the
+    // same name; a stale one of those shadowed a fresh login and bounced to /login.
+    const cookies = buildCookies(opts.cookieDomain ?? process.env.AUTH_COOKIE_DOMAIN);
 
     return {
         pages: { signIn },
