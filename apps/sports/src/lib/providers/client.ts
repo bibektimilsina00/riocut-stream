@@ -3,6 +3,7 @@ import { SportsProvider } from './base';
 import { SportsrcProvider } from './sportsrc-provider';
 import { StreamedProvider } from './streamed-provider';
 import { EsportexProvider } from './esportex-provider';
+import { PpvProvider } from './ppv-provider';
 import { YonoProvider } from './yono-provider';
 import { CricketChannelsProvider } from './cricket-channels-provider';
 import { sportRank } from '../sports';
@@ -61,6 +62,8 @@ function build(row: ProviderConfigRow): SportsProvider | null {
                 return new StreamedProvider(row.baseUrl, row.name);
             case 'esportex':
                 return new EsportexProvider(row.baseUrl ?? undefined, row.name);
+            case 'ppv':
+                return new PpvProvider(row.baseUrl ?? undefined, row.name);
             case 'yono':
                 return new YonoProvider(row.baseUrl ?? undefined, row.name);
             case 'channels':
@@ -98,6 +101,8 @@ const DEFAULT_ROWS: ProviderConfigRow[] = [
     // streamed.* shut down (2026-10); kept so admin can re-enable a revived mirror.
     { id: 'd_streamed_pk', kind: 'streamed', name: 'streamed.pk', baseUrl: 'https://streamed.pk', apiKey: null, isEnabled: false, sortOrder: 1 },
     { id: 'd_streamed_st', kind: 'streamed', name: 'streamed.st', baseUrl: 'https://streamed.st', apiKey: null, isEnabled: false, sortOrder: 2 },
+    // Listed first: it carries real league names that esportex drops, and the match list keeps the first copy.
+    { id: 'd_ppv', kind: 'ppv', name: 'ppv', baseUrl: 'https://api.ppv.st', apiKey: null, isEnabled: true, sortOrder: -1 },
     { id: 'd_esportex', kind: 'esportex', name: 'esportex', baseUrl: 'https://api.esportex.site', apiKey: null, isEnabled: true, sortOrder: 3 },
     { id: 'd_yono', kind: 'yono', name: 'yono', baseUrl: 'https://yonotv-data.pages.dev', apiKey: null, isEnabled: true, sortOrder: 4 },
     { id: 'd_channels', kind: 'channels', name: 'channels', baseUrl: null, apiKey: null, isEnabled: true, sortOrder: 5 },
@@ -107,7 +112,10 @@ async function getProviders(): Promise<SportsProvider[]> {
     const now = Date.now();
     if (providerCache && now - providerCache.at < CONFIG_TTL_MS) return providerCache.providers;
     const rows = await loadConfigs();
-    const source = rows.length ? rows : DEFAULT_ROWS; // fallback if DB unreachable
+    // A DB with rows predates newer built-in kinds; add those so shipping a provider needs no manual insert.
+    // ponytail: admin can still disable a kind by keeping a disabled row of it.
+    const have = new Set(rows.map((r) => r.kind));
+    const source = rows.length ? [...rows, ...DEFAULT_ROWS.filter((d) => d.isEnabled && !have.has(d.kind))] : DEFAULT_ROWS;
     const providers = source
         .filter((r) => r.isEnabled)
         .sort((a, b) => a.sortOrder - b.sortOrder)
