@@ -16,6 +16,7 @@ const LIVE_LIMIT = 8;
 const UPCOMING_LIMIT = 6;
 const RESULTS_LIMIT = 4;
 const PANEL_LIMIT = 6;
+const SOCCER_PANELS = 8; // CL, EPL, LaLiga, Serie A, Bundesliga, Ligue 1, Europa, World Cup
 const PANEL_ROWS = 3;
 // ESPN window around today: what's on, the coming week, the last few days.
 const FIXTURES_AHEAD = 7 * DAY;
@@ -43,7 +44,8 @@ export default function CategoryPage({ params }: { params: Promise<{ category: s
     const sportLeagues = allLeagues.filter((l) => l.sport === meta.espn);
 
     // Series ESPN says are on right now (cricket today); each becomes a panel.
-    const onNow = sportLeagues.filter((l) => l.current);
+    // Soccer has no "current" feed, so its top competitions always get a panel (empty ones are dropped below).
+    const onNow = sportLeagues.filter((l) => l.current || (meta.espn === 'soccer' && curatedRank(l.sport, l.slug) < SOCCER_PANELS));
     const boards = useScoreboards(onNow);
 
     const now = Date.now();

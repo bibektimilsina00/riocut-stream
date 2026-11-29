@@ -41,6 +41,7 @@ interface ProviderConfigRow {
 let providerCache: { at: number; providers: SportsProvider[] } | null = null;
 const failUntil = new Map<string, number>();
 const COOLDOWN_MS = 60_000;
+const STALE_LIST_MS = 36 * 3600_000;
 
 function markFailed(name: string) {
     failUntil.set(name, Date.now() + COOLDOWN_MS);
@@ -231,8 +232,13 @@ export const sportsrc = {
     async getMatches(category: string): Promise<Match[]> {
         const results = await fanout((p) => p.getMatches(category));
         const seen = new Map<string, Match>();
-        for (const { result } of results) {
+        for (const { provider, result } of results) {
             if (!Array.isArray(result)) continue;
+            // A frozen upstream (sportsrc served a month-old snapshot) buries live data.
+            // Channels list 24/7 feeds with placeholder dates on purpose.
+            // ponytail: newest-kickoff check; a mirror stuck on a future-dated snapshot would slip through.
+            if (!(provider instanceof CricketChannelsProvider) && result.length &&
+                Math.max(...result.map((m) => m.date || 0)) < Date.now() - STALE_LIST_MS) continue;
             for (const m of result) {
                 const key = [...seen.keys()].find((k) => k === dedupeKey(m) || sameFixture(seen.get(k)!, m));
                 if (!key) {
