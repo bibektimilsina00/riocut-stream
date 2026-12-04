@@ -111,6 +111,14 @@ export default function EmbedMatchPlayer({
     const dash = dashOf(activeSrc);
     const activeKey = active ? sourceKeyOf(active) : '';
 
+    // 2026-11-21: NetTV's direct ClearKey DASH slot (NPL Live (NetTV),
+    // highest-priority NPL source) verified playing the actual live match by
+    // decrypting a frame — banner only comes back once every source,
+    // including that one, has actually failed.
+    const isNpl = /npl/i.test(effectiveMatchKey);
+    const allExhausted = visible.length > 0 && visible.every((s) => failed.has(sourceKeyOf(s)));
+    const showNplFallback = isNpl && allExhausted;
+
     const advance = useCallback((opts: { report: 'auto-failed' | 'stall' | null }) => {
         const nextFailed = new Set(failed).add(activeKey);
         setFailed(nextFailed);
@@ -175,7 +183,11 @@ export default function EmbedMatchPlayer({
     return (
         <div className="space-y-3">
             <div className="relative w-full aspect-video bg-black rounded-xl overflow-hidden border border-gray-800">
-                {dash && !clearKey ? (
+                {showNplFallback ? (
+                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-6 text-center bg-gray-900">
+                        <p className="text-sm text-gray-300">Watch this match through NPL&apos;s official broadcast.</p>
+                    </div>
+                ) : dash && !clearKey ? (
                     <div className="absolute inset-0 bg-black" />
                 ) : dash ? (
                     <DashVideo
@@ -229,6 +241,12 @@ export default function EmbedMatchPlayer({
                     </div>
                 )}
             </div>
+
+            {isNpl && !showNplFallback && (
+                <p className="text-xs text-gray-500 text-center">
+                    For the best experience, watch this match through NPL&apos;s official broadcast.
+                </p>
+            )}
 
             {/* Header — Try next + counter */}
             <div className="flex flex-wrap items-center gap-2">

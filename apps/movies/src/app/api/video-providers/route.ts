@@ -26,6 +26,8 @@ export async function GET() {
                 hasMultiQuality: true,
                 hasSubtitles: true,
                 hasAutoplay: true,
+                languages: true,
+                subtitleParam: true,
                 description: true,
                 logoUrl: true
             }

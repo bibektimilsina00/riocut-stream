@@ -2,7 +2,7 @@ import axios from 'axios';
 import type { Match, MatchDetail, MatchSource, SportCategory } from '../sportsrc';
 import { SportsProvider } from './base';
 import { getHeaderEvents } from '../espn';
-import { DIRECT_CLEAN_PLAYERS, parseChannelTable, unwrapPlayerPage } from './yono-provider';
+import { DIRECT_CLEAN_PLAYERS, parseChannelTable, playableFrom, unwrapPlayerPage } from './yono-provider';
 
 /**
  * Cricket sources that aren't a per-match feed, so cricket never hangs on one
@@ -31,33 +31,29 @@ const PPV_API = 'https://api.ppv.st/api/streams';
 // player page's `let sources = [...]` line.
 const STREAMFREE = 'https://streamfree.top';
 const NPL_ESPN_LEAGUE = 'Nepal Premier League';
-// NetTV CDN load balancer for NPL feeds.
-// (ott-int-nlive edge was retired and resolves to 0.0.0.0).
-const NPL_EDGES = [
-    { host: 'lb-ottnp.nettvstreamz.com', label: 'NetTV' },
-];
-const nplUrl = (n: number, host = NPL_EDGES[0].host) => `https://${host}/npl/live_match${n}/playlist.m3u8`;
-
-/**
- * A finished match's slot can keep answering 200 with yesterday's leftover
- * playlist (seen: slot 6 still serving a finished match a day later), so a
- * 2xx alone doesn't mean "live right now". The playlist embeds a short-lived
- * access token (`wmsAuthSign=<base64>...&id=<JWT>`) that NetTV's own player
- * relies on to fetch segments; once that JWT's `exp` has passed the slot is
- * stale even though the manifest itself still loads. Treat "can't read the
- * token" (format drift) as fresh rather than silently hiding every feed.
- */
-function isFreshNplFeed(playlist: string): boolean {
-    const wms = playlist.match(/wmsAuthSign=([^&\s"]+)/)?.[1];
-    if (!wms) return true;
-    try {
-        const jwt = Buffer.from(decodeURIComponent(wms), 'base64').toString('utf8').match(/id=([^&]+)/)?.[1];
-        const exp = jwt && JSON.parse(Buffer.from(jwt.split('.')[1], 'base64').toString('utf8')).exp;
-        return typeof exp !== 'number' || exp * 1000 > Date.now();
-    } catch {
-        return true;
-    }
-}
+// NetTV's real live CDN host rotates (seen ott-nettv-01, -02, ...) and every
+// request needs a short-lived wmsAuthSign token minted by their own site, so
+// we can't construct this URL — we lift the live one out of Yono's LINK page
+// (same place FC/FC3 come from). Yono's own "NP3" table entry points at
+// `ott-lb.nettv.com.np`, a load balancer that 302s to the real host but drops
+// the token (confirmed: following it 403s) — so we match the tokened URL
+// directly instead of trusting that table entry.
+const NETTV_URL_RE = /https:\/\/ott-nettv-\d+\.nettv\.com\.np\/iptvlivestream\/[^"'\s]+wmsAuthSign=[^"'\s&]+/;
+// npl-tv.pages.dev's own per-match link list — "link5" is a plain public
+// Rumble CDN HLS stream (no DRM, no token, no bot-check), unlike their
+// link1-3 (same DRM'd aiv-cdn manifests as our FC/FC3) or link7 (finalspot,
+// Referer-gated).
+const NPL_TV_DATA_URL = 'https://npl-tv.pages.dev/data.json';
+// NetTV's own permanent NPL simulcast slot: a fixed DASH path protected by an
+// embedded ClearKey instead of a short-lived wmsAuthSign token, so (unlike
+// NETTV_URL_RE below) it doesn't go stale. Verified live 2026-11-21 by
+// decrypting an actual frame (NPL "Summit Clash" scoreboard, Lumbini Lions v
+// Sudurpaschim Royals, matching ESPN's live fixture) — CORS open, same
+// `wtvplyrrr?manifest=&keyid=&key=` shape DashVideo already plays.
+const NETTV_DIRECT_NPL =
+    'https://yonotv.pages.dev/wtvplyrrr?manifest=' +
+    encodeURIComponent('https://ott-edge-mtdc04.nettv.com.np/npl/live_match3/index.mpd') +
+    '&keyid=b4d7fc89103597185058cc4c81a1800d&key=17062472ba2a3f1db709d3bb7761c936';
 
 type PpvStream = { id?: number; name?: string; tag?: string; iframe?: string; poster?: string };
 type PpvPayload = { streams?: Array<{ category?: string; streams?: PpvStream[] }> };
@@ -113,11 +109,7 @@ export class CricketChannelsProvider implements SportsProvider {
         const fcChannelId = 'ch-npl-live';
         items.push({
             match: channel(fcChannelId, 'NPL Live Stream', this.name),
-            sources: [
-                this.source(fcChannelId, cleanSources.NPL11, 'NPL Live (NPL11)', 1),
-                this.source(fcChannelId, cleanSources.FC, 'FanCode Live (FC)', 2),
-                this.source(fcChannelId, cleanSources.FC3, 'FanCode 3 (FC3)', 3),
-            ],
+            sources: this.nplSourceList(fcChannelId, cleanSources),
         });
         items.push(...streamfree, ...npl);
         this.cache = { at: Date.now(), items };
@@ -141,75 +133,78 @@ export class CricketChannelsProvider implements SportsProvider {
         return items.filter((i) => i !== null);
     }
 
-    private async cleanNplSources(): Promise<{ NPL11: string; FC: string; FC3: string }> {
+    private async cleanNplSources(): Promise<{ FC: string; FC3: string; nettv: string | null; np2: string | null; rumble: string | null }> {
         const out = {
-            NPL11: DIRECT_CLEAN_PLAYERS.NPL11,
             FC: DIRECT_CLEAN_PLAYERS.FC,
             FC3: DIRECT_CLEAN_PLAYERS.FC3,
+            nettv: null as string | null,
+            np2: null as string | null,
+            rumble: null as string | null,
         };
-        try {
-            const linkHtml = await axios.get<string>('https://yonotv.pages.dev/LINK', { timeout: 3_500, responseType: 'text' })
-                .then((r) => r.data).catch(() => '');
-            if (linkHtml) {
-                const table = parseChannelTable(linkHtml);
-                if (table.has('NPL11')) out.NPL11 = table.get('NPL11')!;
-                if (table.has('FC')) out.FC = table.get('FC')!;
-                if (table.has('FC3')) out.FC3 = table.get('FC3')!;
-            }
-        } catch {
-            // keep fallback defaults
+        const [linkHtml, nplTvData] = await Promise.all([
+            axios.get<string>('https://yonotv.pages.dev/LINK', { timeout: 3_500, responseType: 'text' })
+                .then((r) => r.data).catch(() => ''),
+            axios.get<Record<string, { link5?: { type?: string; url?: string } }>>(NPL_TV_DATA_URL, { timeout: 3_500 })
+                .then((r) => r.data).catch(() => null),
+        ]);
+        if (linkHtml) {
+            const table = parseChannelTable(linkHtml);
+            // Deliberately not reading a "NPL11" entry: Yono dropped it from
+            // this table, and its old hardcoded fallback resolves (via a live
+            // page scrape — its own extra failure mode) to the exact same
+            // manifest/key as FC, so it was a pure, more-fragile duplicate.
+            if (table.has('FC')) out.FC = table.get('FC')!;
+            if (table.has('FC3')) out.FC3 = table.get('FC3')!;
+            out.nettv = linkHtml.match(NETTV_URL_RE)?.[0] ?? null;
+            // NP2 is Yono's own Nepal-tagged source, a distinct stream.
+            const np2 = table.get('NP2');
+            out.np2 = np2 ? playableFrom(np2)?.url ?? null : null;
         }
-        [out.NPL11, out.FC, out.FC3] = await Promise.all([out.NPL11, out.FC, out.FC3].map(unwrapPlayerPage));
+        const link5 = nplTvData?.npl2026?.link5;
+        if (link5?.type === 'hls' && link5.url) out.rumble = link5.url;
+        [out.FC, out.FC3] = await Promise.all([out.FC, out.FC3].map(unwrapPlayerPage));
         return out;
     }
 
-    /** One match per NPL game ESPN has in progress, carrying NetTV's live feeds. */
+    /**
+     * NetTV direct + NP2 + Rumble are NPL-specific. FC/FC3 are FanCode's
+     * generic cricket channel — confirmed repeatedly (2026-11-09, 2026-11-21)
+     * to silently show whatever FanCode happens to be airing instead (a
+     * football match, FanCode's own "match ended" placeholder, MotoGP), so
+     * they're kept as manually-labeled "Server 1/2" fallbacks, not claimed to
+     * be NPL, and listed last behind the sources that actually are.
+     */
+    private nplSourceList(id: string, clean: { FC: string; FC3: string; nettv: string | null; np2: string | null; rumble: string | null }): MatchSource[] {
+        const candidates = [
+            // NetTV's direct ClearKey DASH slot first: confirmed (2026-11-21)
+            // to actually carry the live NPL match.
+            { url: NETTV_DIRECT_NPL, label: 'NPL Live (NetTV)' },
+            clean.rumble && { url: clean.rumble, label: 'NPL Live' },
+            clean.nettv && { url: clean.nettv, label: 'NetTV Live' },
+            clean.np2 && { url: clean.np2, label: 'Nepal Live (NP2)' },
+            { url: clean.FC, label: 'Server 1' },
+            { url: clean.FC3, label: 'Server 2' },
+        ].filter((c): c is { url: string; label: string } => !!c);
+        return candidates.map((c, i) => this.source(id, c.url, c.label, i + 1));
+    }
+
+    /** Streams open this long before toss: broadcasters run pre-match coverage, so other NPL sites already show "live" by then. */
+    private static readonly PRE_MATCH_MS = 30 * 60_000;
+
+    /** One match per NPL game that's in progress or about to toss, carrying NetTV's live feed + DRM fallbacks. */
     private async liveNpl(): Promise<Array<{ match: Match; sources: MatchSource[] }>> {
         const events = await getHeaderEvents('cricket').catch(() => []);
-        const live = events.filter((e) => e.state === 'in' && e.competitors.length === 2 && /\(NPL\)/.test(e.competitors[0].name));
+        const now = Date.now();
+        const live = events.filter((e) =>
+            e.competitors.length === 2 && /\(NPL\)/.test(e.competitors[0].name) &&
+            (e.state === 'in' || (e.state === 'pre' && e.date - now <= CricketChannelsProvider.PRE_MATCH_MS)));
         if (!live.length) return [];
-        // NetTV numbers feeds per match; probe with maxRedirects: 0 so we don't follow to dead edges.
-        // NetTV's load balancer redirects non-Nepal IPs (302) while serving Nepali viewers.
-        const probes = await Promise.all([1, 2, 3, 4, 5, 6, 7, 8].map((n) =>
-            axios.head(nplUrl(n), { timeout: 5_000, maxRedirects: 0, validateStatus: (s) => s !== 404 && s < 500 })
-                .then(() => n)
-                .catch(() => null)));
-        let feeds = probes.filter((n): n is number => n !== null);
-        if (!feeds.length) return [];
-
-        // A slot can keep answering even after its match ended (stale token);
-        // drop those before picking which one to show.
-        const fresh = await Promise.all(feeds.map((n) =>
-            axios.get<string>(nplUrl(n), { timeout: 5_000, responseType: 'text' })
-                .then((r) => (isFreshNplFeed(r.data) ? n : null)).catch(() => n)));
-        const freshFeeds = fresh.filter((n): n is number => n !== null);
-        if (freshFeeds.length) feeds = freshFeeds;
 
         const cleanSources = await this.cleanNplSources();
-
-        let activeMatchNum: number | null = null;
-        try {
-            const linkHtml = await axios.get<string>('https://yonotv.pages.dev/LINK', { timeout: 4_000, responseType: 'text' })
-                .then((r) => r.data).catch(() => '');
-            const m = linkHtml.match(/live_match(\d+)/);
-            if (m) activeMatchNum = parseInt(m[1], 10);
-        } catch {
-            // ignore
-        }
-        const orderedFeeds = activeMatchNum && feeds.includes(activeMatchNum)
-            ? [activeMatchNum, ...feeds.filter((n) => n !== activeMatchNum)]
-            : feeds;
 
         return live.map((e) => {
             const [home, away] = e.competitors.map((c) => cleanTeam(c.name));
             const id = `npl-nettv-${e.id}`;
-            const fcSources = [
-                this.source(id, cleanSources.NPL11, 'NPL Live (NPL11)', 1),
-                this.source(id, cleanSources.FC, 'FanCode Live (FC)', 2),
-                this.source(id, cleanSources.FC3, 'FanCode 3 (FC3)', 3),
-            ];
-            const nettvSources = orderedFeeds.flatMap((n) => NPL_EDGES.map((edge) => ({ url: nplUrl(n, edge.host), label: `${edge.label} ${n}` })))
-                .map((s, i) => this.source(id, s.url, s.label, fcSources.length + i + 1));
             return {
                 match: {
                     id,
@@ -221,7 +216,7 @@ export class CricketChannelsProvider implements SportsProvider {
                     provider: this.name,
                     league: NPL_ESPN_LEAGUE,
                 },
-                sources: [...fcSources, ...nettvSources],
+                sources: this.nplSourceList(id, cleanSources),
             };
         });
     }
