@@ -1,5 +1,6 @@
 'use client';
 
+import { trackEvent } from '@riocut/analytics/tracker';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, SkipForward } from 'lucide-react';
 import { resolveEmbedUrl, type MatchSource } from '@/lib/sportsrc';
@@ -165,6 +166,7 @@ export default function EmbedMatchPlayer({
 
     function onLoad() {
         if (loadTimer.current) clearTimeout(loadTimer.current);
+        trackEvent('play', { type: 'sports', match: effectiveMatchKey || undefined, title, server: active?.provider ?? active?.source });
     }
 
     if (!sources || sources.length === 0 || !active) {

@@ -1,5 +1,6 @@
 'use client';
 
+import { trackEvent } from '@riocut/analytics/tracker';
 import { useParams } from 'next/navigation';
 import { useMovieDetails } from '@/lib/hooks/useTMDb';
 import { useState, useMemo } from 'react';
@@ -93,7 +94,7 @@ export default function WatchMoviePage() {
             loading={isPlayerLoading}
             serverName={currentSource?.name}
             backdrop={movie.backdrop_path}
-            onLoad={() => setIsPlayerLoading(false)}
+            onLoad={() => { setIsPlayerLoading(false); trackEvent('play', { type: 'movie', tmdbId: movie.id, title: movie.title, server: currentSource?.slug }); }}
           />
         )}
         {!noServers && (

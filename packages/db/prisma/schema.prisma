@@ -530,3 +530,37 @@ model VideoProviderReport {
   @@index([mediaType, tmdbId, createdAt])
   @@index([providerSlug, mediaType, createdAt])
 }
+
+// ---------- First-party analytics (replaces Umami/GA for the admin dashboard) ----------
+// One row per pageview or custom event. No cookies, no IPs stored: visitorId is a random
+// id kept in the visitor's localStorage, sessionId rolls over after 30 min of inactivity.
+model AnalyticsEvent {
+  id          String   @id // client-generated, so the leave beacon can update `duration`
+  createdAt   DateTime @default(now())
+  app         String // movies | sports | tv | blog
+  type        String // pageview | event
+  name        String? // event name (play, search, server_switch…)
+  path        String
+  title       String?
+  referrer    String? // referring host, external only
+  utmSource   String?
+  utmMedium   String?
+  utmCampaign String?
+  visitorId   String
+  sessionId   String
+  userId      String?
+  country     String? // ISO 3166-1 alpha-2 from Cloudflare
+  device      String? // desktop | mobile | tablet
+  browser     String?
+  os          String?
+  language    String?
+  screen      String? // e.g. 1920x1080
+  duration    Int? // engaged milliseconds on the page (pageviews)
+  props       Json?
+
+  @@index([createdAt])
+  @@index([app, createdAt])
+  @@index([type, name, createdAt])
+  @@index([sessionId])
+  @@index([visitorId, createdAt])
+}

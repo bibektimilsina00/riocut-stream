@@ -1,3 +1,4 @@
+import { Analytics } from "@riocut/analytics/tracker";
 import type { Metadata, Viewport } from "next";
 import Script from "next/script";
 import "./globals.css";
@@ -167,6 +168,7 @@ export default function RootLayout({
                         />
                     </QueryProvider>
                 </SessionProvider>
+              <Analytics />
             </body>
         </html>
     );

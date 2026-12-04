@@ -1,5 +1,6 @@
 "use client";
 
+import { trackEvent } from '@riocut/analytics/tracker';
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useTVDetails } from "@/lib/hooks/useTMDb";
 import { useState, useEffect, useMemo } from "react";
@@ -135,7 +136,7 @@ export default function WatchTVPage() {
             loading={isPlayerLoading}
             serverName={currentSource?.name}
             backdrop={current?.still_path ?? tv.backdrop_path}
-            onLoad={() => setIsPlayerLoading(false)}
+            onLoad={() => { setIsPlayerLoading(false); trackEvent('play', { type: 'tv', tmdbId: tv.id, title: tv.name, season: selectedSeason, episode: selectedEpisode, server: currentSource?.slug }); }}
           />
         )}
         {!noServers && (

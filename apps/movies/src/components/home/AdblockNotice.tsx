@@ -1,5 +1,6 @@
 'use client';
 
+import { trackEvent } from '@riocut/analytics/tracker';
 import { useEffect, useState } from 'react';
 import { ArrowUpRight, ShieldCheck, X } from 'lucide-react';
 
@@ -40,6 +41,7 @@ export default function AdblockNotice({ className = 'px-6 md:px-14', storageKey 
 
     const dismiss = () => {
         localStorage.setItem(storageKey, '1');
+        trackEvent('adblock_dismiss', { browser: store.browser, where: storageKey === DISMISS_KEY ? 'home' : 'watch' });
         setLeaving(true);
         window.setTimeout(() => setStore(null), 300);
     };
@@ -51,6 +53,7 @@ export default function AdblockNotice({ className = 'px-6 md:px-14', storageKey 
                 <span className="min-w-0 truncate">Pop-up ads in the player? Block them with {store.name}.</span>
                 <a
                     href={store.url}
+                    onClick={() => trackEvent('adblock_install', { browser: store.browser, where: storageKey === DISMISS_KEY ? 'home' : 'watch' })}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="flex shrink-0 items-center gap-1 font-medium text-white underline-offset-4 transition hover:underline"

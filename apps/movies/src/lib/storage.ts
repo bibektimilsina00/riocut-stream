@@ -1,3 +1,4 @@
+import { trackEvent } from '@riocut/analytics/tracker';
 import { createStorage, type BaseMediaItem } from '@riocut/ui/lib/storage';
 import { getSession } from 'next-auth/react';
 import type { MediaItem } from './tmdb';
@@ -24,10 +25,12 @@ export async function addToWatchlist(item: MediaItem, type: 'movie' | 'tv'): Pro
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ mediaId: item.id, mediaType: type, title, posterPath: item.poster_path }),
     }).catch(() => {});
+    trackEvent('watchlist_add', { type, tmdbId: item.id, title });
     return true;
 }
 export function removeFromWatchlist(id: number, type: 'movie' | 'tv') {
     storage.removeFromWatchlist(id, type);
+    trackEvent('watchlist_remove', { type, tmdbId: id });
     fetch(`/api/watchlist?mediaId=${id}&mediaType=${type}`, { method: 'DELETE' }).catch(() => {});
 }
 /** Replace this device's copy with the account's list, so save buttons match it. */

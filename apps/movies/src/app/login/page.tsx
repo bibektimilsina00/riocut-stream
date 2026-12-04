@@ -1,5 +1,6 @@
 'use client';
 
+import { trackEvent } from '@riocut/analytics/tracker';
 import { Suspense, useState } from 'react';
 import { signIn } from 'next-auth/react';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -28,6 +29,7 @@ function LoginForm() {
                 setPending(false);
                 return;
             }
+            trackEvent('login');
             router.push(callbackUrl);
             router.refresh();
         } catch {

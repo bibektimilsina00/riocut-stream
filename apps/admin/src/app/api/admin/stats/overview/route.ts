@@ -48,15 +48,7 @@ export async function GET(request: NextRequest) {
                 ? `${(((usersNow - usersYesterday) / usersYesterday) * 100).toFixed(1)}%`
                 : '+0%';
 
-        return NextResponse.json({
-            totalUsers,
-            activeRooms,
-            sessionsToday,
-            platformHealth: 98,
-            userTrend,
-            roomTrend: '+12%',
-            sessionTrend: '+5%',
-        });
+        return NextResponse.json({ totalUsers, activeRooms, sessionsToday, userTrend, usersToday: usersNow });
     } catch (error) {
         console.error('Error fetching stats:', error);
         return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

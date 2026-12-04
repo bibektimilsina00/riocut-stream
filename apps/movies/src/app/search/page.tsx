@@ -1,5 +1,6 @@
 'use client';
 
+import { trackEvent } from '@riocut/analytics/tracker';
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { Search as SearchIcon, X } from 'lucide-react';
@@ -89,6 +90,13 @@ function SearchContent() {
         }, 1200);
         return () => window.clearTimeout(t);
     }, [activeQuery]);
+    // One search event per settled query, with how many results it found (0 = content gap).
+    const total = data?.pages[0]?.total_results;
+    useEffect(() => {
+        if (activeQuery.length < 2 || isLoading || total === undefined) return;
+        const t = window.setTimeout(() => trackEvent('search', { q: activeQuery.toLowerCase(), results: total }), 1500);
+        return () => window.clearTimeout(t);
+    }, [activeQuery, isLoading, total]);
     const removeRecent = (q: string) => {
         const next = recent.filter((r) => r !== q);
         localStorage.setItem(RECENT_KEY, JSON.stringify(next));

@@ -7,7 +7,9 @@
     "./server": "./src/server.ts",
     "./instrumentation": "./src/instrumentation.ts",
     "./components/IdentifyUser": "./src/IdentifyUser.tsx",
-    "./components/GlobalError": "./src/GlobalError.tsx"
+    "./components/GlobalError": "./src/GlobalError.tsx",
+    "./collect": "./src/collect.ts",
+    "./tracker": "./src/tracker.tsx"
   },
   "scripts": {
     "lint": "echo 'no lint'",
@@ -28,6 +30,7 @@
   },
   "dependencies": {
     "posthog-js": "^1.438.23",
-    "posthog-node": "^5.57.2"
+    "posthog-node": "^5.57.2",
+    "@riocut/db": "workspace:*"
   }
 }

@@ -1,5 +1,6 @@
 'use client';
 
+import { trackEvent } from '@riocut/analytics/tracker';
 import { Suspense, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
@@ -35,6 +36,7 @@ function RegisterForm() {
                 setPending(false);
                 return;
             }
+            trackEvent('signup');
             router.push(`/login?registered=true${callbackUrl === '/' ? '' : `&callbackUrl=${encodeURIComponent(callbackUrl)}`}`);
         } catch {
             setError('Something went wrong. Please try again.');

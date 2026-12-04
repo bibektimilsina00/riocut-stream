@@ -1,5 +1,6 @@
 'use client';
 
+import { trackEvent } from '@riocut/analytics/tracker';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import Dropdown from '@/components/home/Dropdown';
@@ -118,7 +119,11 @@ export function ServerBar({ providers, current, onSelect, flagOf, loading = fals
     if (!providers.length) return null;
     const active = providers[current];
     const activeFlag = FLAG[flagOf(active.slug) ?? ''];
-    const pick = (i: number) => { onSelect(i); setOpen(false); };
+    const pick = (i: number, how: 'list' | 'next') => {
+        if (i !== current) trackEvent('server_switch', { from: active.slug, to: providers[i].slug, how });
+        onSelect(i);
+        setOpen(false);
+    };
     const up = pos?.bottom !== undefined;
 
     return (
@@ -138,7 +143,7 @@ export function ServerBar({ providers, current, onSelect, flagOf, loading = fals
                     <ChevronDown className={`h-4 w-4 shrink-0 text-white/50 transition duration-300 ${open ? 'rotate-180' : ''}`} />
                 </button>
                 <button
-                    onClick={() => pick((current + 1) % providers.length)}
+                    onClick={() => pick((current + 1) % providers.length, 'next')}
                     className="group/next flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-white px-5 text-sm font-semibold text-black transition hover:bg-white/85 active:scale-95"
                 >
                     <span className="hidden sm:inline">Not playing?</span> Try next server <ChevronRight className="h-4 w-4 transition group-hover/next:translate-x-0.5" />
@@ -169,7 +174,7 @@ export function ServerBar({ providers, current, onSelect, flagOf, loading = fals
                                     role="option"
                                     aria-selected={on}
                                     ref={on ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined}
-                                    onClick={() => pick(i)}
+                                    onClick={() => pick(i, 'list')}
                                     className={`group/row flex w-full items-center gap-3 rounded-2xl px-2.5 py-2 text-left outline-none transition duration-200 focus-visible:bg-white/[0.09] ${on ? 'bg-white/[0.08]' : 'hover:bg-white/[0.09] hover:shadow-[0_10px_28px_-8px_rgba(0,0,0,0.8)]'}`}
                                 >
                                     {on ? <PlayingDisc loading={loading} size="h-9 w-9" /> : (

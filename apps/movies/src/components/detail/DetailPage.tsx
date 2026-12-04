@@ -1,5 +1,6 @@
 'use client';
 
+import { trackEvent } from '@riocut/analytics/tracker';
 import { useEffect, useMemo, useState } from 'react';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
@@ -166,7 +167,9 @@ export default function DetailPage({ type, id }: { type: Type; id: number }) {
         if (saved) { removeFromWatchlist(d.id, type); setSaved(false); }
         else if (await addToWatchlist(d as unknown as MediaItem, type)) setSaved(true);
     };
+    const openTrailer = (v: Video) => { setTrailer(v); trackEvent('trailer', { type, tmdbId: d.id, title }); };
     const share = async () => {
+        trackEvent('share', { type, tmdbId: d.id, title });
         if (navigator.share) await navigator.share({ title, url: location.href }).catch(() => {});
         else await navigator.clipboard?.writeText(location.href);
     };
@@ -206,7 +209,7 @@ export default function DetailPage({ type, id }: { type: Type; id: number }) {
                                 {saved ? <Check className="h-6 w-6" /> : <Plus className="h-6 w-6" />}
                             </button>
                             {videos[0] && (
-                                <button onClick={() => setTrailer(videos[0])} aria-label="Watch trailer" title="Watch trailer" className={ROUND}><Clapperboard className="h-5 w-5" /></button>
+                                <button onClick={() => openTrailer(videos[0])} aria-label="Watch trailer" title="Watch trailer" className={ROUND}><Clapperboard className="h-5 w-5" /></button>
                             )}
                             <button onClick={() => (status === 'authenticated' ? setTogether(true) : router.push(`/login?callbackUrl=${encodeURIComponent(location.pathname)}`))} aria-label="Watch together" title="Watch together" className={ROUND}>
                                 <Users className="h-5 w-5" />
@@ -281,7 +284,7 @@ export default function DetailPage({ type, id }: { type: Type; id: number }) {
                         <h2 className="mb-6 px-6 text-xl font-semibold md:px-14 md:text-2xl">Trailers</h2>
                         <div className="flex snap-x gap-5 overflow-x-auto scroll-px-6 px-6 pb-2 [scrollbar-width:none] md:scroll-px-14 md:px-14 [&::-webkit-scrollbar]:hidden">
                             {videos.map((v) => (
-                                <button key={v.key} onClick={() => setTrailer(v)} className="group/tr relative aspect-video w-[78vw] shrink-0 snap-start overflow-hidden rounded-2xl bg-white/5 text-left shadow-xl shadow-black/40 sm:w-[46vw] md:w-[32vw] lg:w-[22vw]">
+                                <button key={v.key} onClick={() => openTrailer(v)} className="group/tr relative aspect-video w-[78vw] shrink-0 snap-start overflow-hidden rounded-2xl bg-white/5 text-left shadow-xl shadow-black/40 sm:w-[46vw] md:w-[32vw] lg:w-[22vw]">
                                     {/* eslint-disable-next-line @next/next/no-img-element -- YouTube thumbnails, not worth an image-host entry */}
                                     <img src={`https://i.ytimg.com/vi/${v.key}/hqdefault.jpg`} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover/tr:scale-105" />
                                     <span className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/10 to-transparent" />
