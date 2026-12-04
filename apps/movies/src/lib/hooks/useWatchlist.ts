@@ -50,7 +50,7 @@ export function useAddToWatchlist() {
 
     return useMutation({
         mutationFn: async ({ item, type }: { item: MediaItem; type: 'movie' | 'tv' }) => {
-            addToWatchlistStorage(item, type);
+            if (!(await addToWatchlistStorage(item, type))) throw new Error('signed out');
             return { item, type };
         },
         onSuccess: ({ item, type }) => {
@@ -67,9 +67,7 @@ export function useAddToWatchlist() {
             const title = 'title' in item ? item.title : 'name' in item ? item.name : 'Unknown';
             console.log(`Added "${title}" to watchlist`);
         },
-        onError: (error) => {
-            console.error('Failed to add to watchlist:', error);
-        },
+        onError: () => {},
     });
 }
 

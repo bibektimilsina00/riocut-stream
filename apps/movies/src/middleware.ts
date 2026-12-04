@@ -2,7 +2,7 @@ import { createAuthMiddleware } from '@riocut/auth/middleware';
 
 export default createAuthMiddleware({
     signInPage: '/login',
-    protectedPaths: ['/dashboard', '/watchlist', '/watch-party'],
+    protectedPaths: ['/dashboard', '/watch-party'],
     cookieDomain: process.env.AUTH_COOKIE_DOMAIN,
 });
 

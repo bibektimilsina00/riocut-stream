@@ -83,10 +83,7 @@ fi
 
 ensure_image() {
     local app=$1
-    if [[ "${BUILD_LOCAL:-}" == "true" ]]; then
-        log "Building image locally for ${app}"
-        docker compose build "$app" && return 0
-    fi
+    # Images are built by CI and pushed to GHCR; the server only pulls. No building here.
     for i in 1 2 3 4 5; do
         if docker compose pull "$app" 2>/dev/null; then
             return 0
@@ -94,9 +91,7 @@ ensure_image() {
         warn "pull ${app} failed (${i}/5) — retry in 5s"
         sleep 5
     done
-    log "Pull failed or non-existent — building ${app} locally on host architecture"
-    docker compose build "$app" && return 0
-    fail "could not pull or build image for ${app}"
+    fail "could not pull image for ${app} from the registry (check GHCR login/permissions)"
 }
 
 # ---------- prisma migrate (shared schema) -------------------------

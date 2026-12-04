@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from 'react';
 import { signOut } from 'next-auth/react';
-import Navigation from '@/components/Navigation';
 import Footer from '@/components/Footer';
 import { User, Mail, Lock, Eye, EyeOff, Check, Loader2, Calendar, ShieldCheck, LogOut } from 'lucide-react';
 
@@ -46,7 +45,6 @@ export default function AccountPage() {
 
     return (
         <div className="min-h-screen bg-gray-950">
-            <Navigation />
             <main className="container mx-auto px-4 py-10 max-w-3xl">
                 {loading ? (
                     <div className="flex items-center gap-2 text-gray-400">

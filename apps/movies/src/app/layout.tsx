@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import Script from "next/script";
 import "./globals.css";
 import SessionProvider from "@/components/SessionProvider";
+import SiteNav from "@/components/SiteNav";
 import PerformanceMonitor from "@riocut/ui/components/PerformanceMonitor";
 import ServiceWorker from "@riocut/ui/components/ServiceWorker";
 import { QueryProvider } from "@riocut/realtime/client/QueryProvider";
@@ -229,6 +230,12 @@ export default function RootLayout({
           <QueryProvider>
             <PerformanceMonitor />
             <ServiceWorker />
+            {/* Fixed page background; its colour (--ambient on <html>) carries across pages. */}
+            <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 bg-[var(--ambient)]">
+              <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,rgba(255,255,255,0.10),transparent_55%),radial-gradient(ellipse_at_bottom_right,rgba(255,255,255,0.06),transparent_50%)]" />
+              <div className="absolute inset-0 bg-gradient-to-b from-transparent via-black/10 to-black/55" />
+            </div>
+            <SiteNav />
             {children}
           </QueryProvider>
         </SessionProvider>

@@ -6,7 +6,6 @@ import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Users, ArrowRight } from 'lucide-react';
 import Link from 'next/link';
-import Navigation from '@/components/Navigation';
 import Footer from '@/components/Footer';
 
 export default function WatchPartyPage() {
@@ -23,7 +22,6 @@ export default function WatchPartyPage() {
 
     return (
         <div className="min-h-screen bg-gray-950">
-            <Navigation />
 
             <div className="flex items-center justify-center min-h-[calc(100vh-200px)] px-4">
                 <div className="max-w-2xl w-full text-center space-y-8">

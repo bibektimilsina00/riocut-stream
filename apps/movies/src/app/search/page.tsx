@@ -2,20 +2,29 @@
 
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { Search as SearchIcon, Sparkles, TrendingUp, X, Loader2 } from 'lucide-react';
-import { useInfiniteQuery } from '@tanstack/react-query';
-import { searchMulti, getTrending } from '@/lib/tmdb';
-import { SearchResult, MediaItem, TMDbResponse } from '@/lib/api/tmdb';
-import MediaCard from '@/components/catalog/MediaCard';
-import Navigation from '@/components/Navigation';
+import { Search as SearchIcon, X } from 'lucide-react';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { searchMulti } from '@/lib/tmdb';
+import type { SearchResult, MediaItem, TMDbResponse } from '@/lib/api/tmdb';
 import Footer from '@/components/Footer';
-import LoadingSpinner from '@riocut/ui/components/LoadingSpinner';
+import { AmbientShell, BackToTop } from '@/components/home/Ambient';
+import { useDominantColor } from '@/components/home/Hero';
+import { PosterCard } from '@/components/home/Row';
+import { tmdb } from '@/components/home/tmdb';
 import { useInfiniteScroll } from '@riocut/ui/hooks/useInfiniteScroll';
 
 type MediaSearchResult = SearchResult & { media_type: 'movie' | 'tv' };
 
-function detailHref(item: { id: number; media_type: 'movie' | 'tv' }) {
-    return `/${item.media_type}/${item.id}`;
+const RECENT_KEY = 'riocut_recent_searches';
+const MAX_RECENT = 8;
+const GRID = 'grid grid-cols-2 gap-5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6';
+
+function readRecent(): string[] {
+    try { return JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]'); } catch { return []; }
+}
+
+function Skeletons({ n = 12 }: { n?: number }) {
+    return <>{Array.from({ length: n }, (_, i) => <div key={i} className="shimmer aspect-[2/3] rounded-2xl" />)}</>;
 }
 
 function SearchContent() {
@@ -24,8 +33,9 @@ function SearchContent() {
     const urlQuery = searchParams?.get('q') ?? '';
 
     const [input, setInput] = useState(urlQuery);
-    const [trending, setTrending] = useState<MediaItem[]>([]);
     const inputRef = useRef<HTMLInputElement | null>(null);
+    const [recent, setRecent] = useState<string[]>([]);
+    useEffect(() => setRecent(readRecent()), []);
 
     // Debounce input → effective query (300ms)
     const [activeQuery, setActiveQuery] = useState(urlQuery);
@@ -45,30 +55,21 @@ function SearchContent() {
         router.replace(qs ? `/search?${qs}` : '/search', { scroll: false });
     }, [activeQuery, router, searchParams]);
 
-    // Paginated results via useInfiniteQuery (single TMDB call per page)
-    const {
-        data,
-        fetchNextPage,
-        hasNextPage,
-        isFetching,
-        isFetchingNextPage,
-        isLoading,
-    } = useInfiniteQuery<TMDbResponse<SearchResult>>({
+    const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isLoading } = useInfiniteQuery<TMDbResponse<SearchResult>>({
         queryKey: ['searchMulti', activeQuery],
         enabled: activeQuery.length > 0,
         initialPageParam: 1,
         queryFn: ({ pageParam }) => searchMulti(activeQuery, pageParam as number),
-        getNextPageParam: (last) =>
-            last.page < last.total_pages ? last.page + 1 : undefined,
+        getNextPageParam: (last) => (last.page < last.total_pages ? last.page + 1 : undefined),
         staleTime: 60_000,
     });
 
-    const allResults = useMemo<MediaSearchResult[]>(() => {
+    const results = useMemo<MediaSearchResult[]>(() => {
         const out: MediaSearchResult[] = [];
         const seen = new Set<string>();
         for (const page of data?.pages ?? []) {
             for (const r of page.results) {
-                if (r.media_type !== 'movie' && r.media_type !== 'tv') continue;
+                if ((r.media_type !== 'movie' && r.media_type !== 'tv') || !r.poster_path) continue;
                 const key = `${r.media_type}:${r.id}`;
                 if (seen.has(key)) continue;
                 seen.add(key);
@@ -78,38 +79,43 @@ function SearchContent() {
         return out;
     }, [data]);
 
-    const totalResults = data?.pages[0]?.total_results ?? 0;
-
-    // Trending (only when URL is empty / no query)
+    // Remember a query once the user has stopped typing for a moment.
     useEffect(() => {
-        if (activeQuery) return;
-        if (trending.length > 0) return;
-        let cancelled = false;
-        (async () => {
-            try {
-                const items = await getTrending('all', 'day');
-                if (!cancelled) setTrending(items.slice(0, 12));
-            } catch (err) {
-                console.error('Trending load failed', err);
-            }
-        })();
-        return () => {
-            cancelled = true;
-        };
-    }, [activeQuery, trending.length]);
+        if (activeQuery.length < 2) return;
+        const t = window.setTimeout(() => {
+            const next = [activeQuery, ...readRecent().filter((q) => q.toLowerCase() !== activeQuery.toLowerCase())].slice(0, MAX_RECENT);
+            localStorage.setItem(RECENT_KEY, JSON.stringify(next));
+            setRecent(next);
+        }, 1200);
+        return () => window.clearTimeout(t);
+    }, [activeQuery]);
+    const removeRecent = (q: string) => {
+        const next = recent.filter((r) => r !== q);
+        localStorage.setItem(RECENT_KEY, JSON.stringify(next));
+        setRecent(next);
+    };
 
-    // Infinite scroll sentinel
+    const { data: trending = [], isLoading: trendingLoading } = useQuery({
+        queryKey: ['search-trending'],
+        staleTime: 10 * 60_000,
+        queryFn: () => tmdb<{ results: MediaItem[] }>('trending/all/day').then((r) =>
+            r.results.filter((m) => m.poster_path && (m.media_type === 'movie' || m.media_type === 'tv')).slice(0, 18)),
+    });
+
+    // Tint the page from the top result (or today's top trending title).
+    const color = useDominantColor((activeQuery ? results[0] : trending[0])?.backdrop_path ?? null);
+
     const sentinelRef = useInfiniteScroll({
         onLoadMore: () => fetchNextPage(),
         hasMore: !!hasNextPage,
         isLoading: isFetchingNextPage,
-        rootMargin: '600px',
+        rootMargin: '1000px',
     });
 
     const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-        if (e.key === 'Enter' && allResults[0]) {
+        if (e.key === 'Enter' && results[0]) {
             e.preventDefault();
-            router.push(detailHref(allResults[0]));
+            router.push(`/${results[0].media_type}/${results[0].id}`);
         } else if (e.key === 'Escape') {
             inputRef.current?.blur();
         }
@@ -121,162 +127,97 @@ function SearchContent() {
         inputRef.current?.focus();
     };
 
+    // Typing ahead of the debounce, or the first page in flight: show the shimmer, not stale results.
+    const searching = input.trim() !== activeQuery || (activeQuery.length > 0 && isLoading);
+    const showResults = input.trim().length > 0;
+
     return (
-        <div className="min-h-screen bg-gray-950 page-transition">
-            <Navigation />
+        <AmbientShell color={color}>
+            <main className="relative z-10 px-6 pb-10 pt-10 md:px-14 md:pt-16">
+                <div className="mx-auto max-w-3xl text-center">
+                    <h1 className="text-4xl font-bold tracking-tight md:text-5xl">Ready for an adventure?</h1>
 
-            {/* Hero */}
-            <div className="bg-gradient-to-b from-teal-950/20 to-gray-950 border-b border-gray-800">
-                <div className="container mx-auto px-4 py-8 md:py-12">
-                    <div className="max-w-3xl mx-auto text-center">
-                        <div className="flex items-center justify-center gap-2 mb-4">
-                            <Sparkles className="w-8 h-8 text-teal-400" />
-                            <h1 className="text-3xl md:text-4xl font-bold text-white">Search Riocut</h1>
-                        </div>
-                        <p className="text-gray-400 mb-6">Discover thousands of movies and TV shows</p>
-
-                        <div className="relative">
-                            <SearchIcon className="pointer-events-none absolute left-5 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500" />
-                            <input
-                                ref={inputRef}
-                                type="search"
-                                value={input}
-                                onChange={(e) => setInput(e.target.value)}
-                                onKeyDown={onKeyDown}
-                                placeholder="Search movies and TV shows..."
-                                aria-label="Search movies and TV shows"
-                                className="w-full bg-gray-800/50 backdrop-blur-sm text-white pl-14 pr-14 py-4 rounded-full outline-none focus:ring-2 focus:ring-teal-500 focus:bg-gray-800 transition-all text-lg placeholder:text-gray-500"
-                                autoFocus
-                                autoComplete="off"
-                            />
-                            {input ? (
-                                <button
-                                    type="button"
-                                    onClick={clearInput}
-                                    aria-label="Clear search"
-                                    className="absolute right-4 top-1/2 -translate-y-1/2 p-2 rounded-full text-gray-400 hover:text-white hover:bg-gray-700/50 transition-colors"
-                                >
-                                    <X className="w-4 h-4" />
-                                </button>
-                            ) : null}
-
-                        </div>
+                    <div className="group/search relative mt-8">
+                        <SearchIcon className="pointer-events-none absolute left-6 top-1/2 z-10 h-5 w-5 -translate-y-1/2 text-white/50 transition group-focus-within/search:text-white" />
+                        <input
+                            ref={inputRef}
+                            type="search"
+                            value={input}
+                            onChange={(e) => setInput(e.target.value)}
+                            onKeyDown={onKeyDown}
+                            placeholder="Search movies and shows…"
+                            autoFocus
+                            autoComplete="off"
+                            spellCheck={false}
+                            aria-label="Search movies and shows"
+                            className="h-16 w-full rounded-full border border-white/15 bg-white/[0.07] pl-14 pr-14 text-lg text-white shadow-2xl shadow-black/30 outline-none backdrop-blur-xl transition placeholder:text-white/40 focus:border-white/35 focus:bg-white/[0.1] [&::-webkit-search-cancel-button]:hidden"
+                        />
+                        {input && (
+                            <button onClick={clearInput} aria-label="Clear search" className="absolute right-4 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-full text-white/60 transition hover:bg-white/10 hover:text-white">
+                                <X className="h-5 w-5" />
+                            </button>
+                        )}
+                        {/* thin shimmer line under the box while searching */}
+                        {searching && showResults && <span aria-hidden className="shimmer absolute inset-x-10 -bottom-3 h-0.5 rounded-full" />}
                     </div>
-                </div>
-            </div>
 
-            {/* Results / empty / trending */}
-            <main className="container mx-auto px-4 py-8">
-                {activeQuery ? (
-                    isLoading && allResults.length === 0 ? (
-                        <ResultsSkeleton />
-                    ) : allResults.length > 0 ? (
-                        <div className="space-y-6">
-                            <div className="flex items-center justify-between gap-3">
-                                <h2 className="text-2xl md:text-3xl font-bold text-white">
-                                    Results for &ldquo;{activeQuery}&rdquo;
-                                </h2>
-                                <span className="text-gray-400 text-sm md:text-base flex items-center gap-2">
-                                    {isFetching && !isFetchingNextPage ? (
-                                        <Loader2 className="w-4 h-4 animate-spin" />
-                                    ) : null}
-                                    {totalResults.toLocaleString()} total
+                    {recent.length > 0 && (
+                        <div className="mt-7 flex flex-wrap justify-center gap-2.5">
+                            {recent.map((q) => (
+                                <span key={q} className="flex items-center rounded-full border border-white/10 bg-white/[0.06] text-sm text-white/85 backdrop-blur-md transition hover:bg-white/[0.12]">
+                                    <button onClick={() => { setInput(q); setActiveQuery(q); }} className="max-w-[16rem] truncate py-2 pl-4 pr-2">{q}</button>
+                                    <button onClick={() => removeRecent(q)} aria-label={`Remove ${q}`} className="mr-1.5 grid h-6 w-6 place-items-center rounded-full text-white/50 transition hover:bg-white/10 hover:text-white">
+                                        <X className="h-3.5 w-3.5" />
+                                    </button>
                                 </span>
-                            </div>
+                            ))}
+                        </div>
+                    )}
+                </div>
 
-                            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 animate-in scale-in">
-                                {allResults.map((item) => (
-                                    <MediaCard
-                                        key={`${item.media_type}-${item.id}`}
-                                        item={item}
-                                        type={item.media_type}
-                                    />
+                <section className="mt-16" aria-live="polite">
+                    {showResults ? (
+                        <>
+                            {!searching && results.length > 0 && (
+                                <p className="mb-6 text-center text-sm text-white/55">
+                                    {(data?.pages[0]?.total_results ?? results.length).toLocaleString()} results for &ldquo;{activeQuery}&rdquo;
+                                </p>
+                            )}
+                            <div className={GRID}>
+                                {searching ? <Skeletons /> : results.map((r) => (
+                                    <PosterCard key={`${r.media_type}-${r.id}`} item={r as unknown as MediaItem} type={r.media_type} className="w-full" />
+                                ))}
+                                {isFetchingNextPage && <Skeletons n={6} />}
+                            </div>
+                            {!searching && results.length === 0 && (
+                                <div className="py-16 text-center">
+                                    <p className="text-lg font-medium">No results for &ldquo;{activeQuery}&rdquo;</p>
+                                    <p className="mt-1 text-sm text-white/55">Check the spelling or try another title.</p>
+                                </div>
+                            )}
+                            <div ref={sentinelRef} className="h-px" />
+                        </>
+                    ) : (
+                        <>
+                            <h2 className="mb-8 text-center text-xl font-semibold md:text-2xl">Trending Today</h2>
+                            <div className={GRID}>
+                                {trendingLoading ? <Skeletons /> : trending.map((m) => (
+                                    <PosterCard key={`${m.media_type}-${m.id}`} item={m} type={m.media_type as 'movie' | 'tv'} className="w-full" />
                                 ))}
                             </div>
-
-                            {/* Sentinel + footer */}
-                            <div ref={sentinelRef} aria-hidden className="h-12" />
-                            {isFetchingNextPage ? (
-                                <div className="flex items-center justify-center py-6 text-gray-400 text-sm">
-                                    <Loader2 className="w-4 h-4 animate-spin mr-2" />
-                                    Loading more…
-                                </div>
-                            ) : !hasNextPage && allResults.length > 0 ? (
-                                <p className="text-center text-xs text-gray-500 py-4">End of results.</p>
-                            ) : null}
-                        </div>
-                    ) : (
-                        <div className="text-center py-20 animate-in scale-in">
-                            <div className="mb-6">
-                                <div className="w-24 h-24 bg-gray-800/50 rounded-full flex items-center justify-center mx-auto">
-                                    <SearchIcon className="w-12 h-12 text-gray-600" />
-                                </div>
-                            </div>
-                            <h2 className="text-2xl md:text-3xl font-bold text-white mb-3">
-                                No results for &ldquo;{activeQuery}&rdquo;
-                            </h2>
-                            <p className="text-gray-400 mb-8 text-lg">
-                                Try a different keyword or check the spelling.
-                            </p>
-                            <button
-                                onClick={clearInput}
-                                className="inline-flex items-center justify-center rounded-full bg-teal-600 hover:bg-teal-500 text-white text-sm font-semibold px-5 py-2 transition-colors"
-                            >
-                                Clear search
-                            </button>
-                        </div>
-                    )
-                ) : (
-                    <div className="space-y-12 animate-in slide-in-from-bottom">
-                        <div className="text-center py-12">
-                            <div className="mb-6">
-                                <div className="w-24 h-24 bg-gradient-to-br from-teal-500 to-teal-600 rounded-full flex items-center justify-center mx-auto">
-                                    <SearchIcon className="w-12 h-12 text-white" />
-                                </div>
-                            </div>
-                            <h2 className="text-2xl md:text-3xl font-bold text-white mb-3">Start your search</h2>
-                            <p className="text-gray-400 text-lg">Type above to find movies and TV shows.</p>
-                        </div>
-
-                        {trending.length > 0 && (
-                            <section>
-                                <div className="flex items-center gap-3 mb-6">
-                                    <TrendingUp className="w-7 h-7 text-teal-500" />
-                                    <h2 className="text-2xl md:text-3xl font-bold text-white">Trending Now</h2>
-                                </div>
-                                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
-                                    {trending.map((item) => {
-                                        const mt = ('title' in item ? 'movie' : 'tv') as 'movie' | 'tv';
-                                        return <MediaCard key={`${mt}-${item.id}`} item={item} type={mt} />;
-                                    })}
-                                </div>
-                            </section>
-                        )}
-                    </div>
-                )}
+                        </>
+                    )}
+                </section>
             </main>
-
             <Footer />
-        </div>
-    );
-}
-
-function ResultsSkeleton() {
-    return (
-        <div className="space-y-6">
-            <div className="h-8 w-72 max-w-full bg-gray-800/60 rounded animate-pulse" />
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
-                {Array.from({ length: 10 }).map((_, i) => (
-                    <div key={i} className="aspect-[2/3] rounded-xl bg-gray-800/40 animate-pulse" />
-                ))}
-            </div>
-        </div>
+            <BackToTop />
+        </AmbientShell>
     );
 }
 
 export default function SearchPage() {
     return (
-        <Suspense fallback={<LoadingSpinner />}>
+        <Suspense fallback={null}>
             <SearchContent />
         </Suspense>
     );

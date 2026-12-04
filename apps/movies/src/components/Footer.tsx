@@ -1,140 +1,93 @@
 import Link from 'next/link';
 import Image from 'next/image';
-import React from 'react';
-import { Instagram, Twitter, Mail, BookOpen, Home, Film, Tv, Activity } from 'lucide-react';
+import type { ComponentType } from 'react';
+import { ArrowUpRight, Bookmark, Clapperboard, History, Mail, Newspaper, Search, Trophy, Tv, Users } from 'lucide-react';
 
 const BLOG_SITE_URL = process.env.NEXT_PUBLIC_BLOG_SITE_URL || 'https://blog.riocut.com';
 const RIOCUT_SPORTS_URL = process.env.NEXT_PUBLIC_RIOCUT_SPORTS_URL || 'https://sports.riocut.com';
+const EMAIL = 'contact@riocut.com';
 
-export default function Footer() {
-    const currentYear = new Date().getFullYear();
+type Item = { href: string; label: string; icon: ComponentType<{ className?: string }> };
 
-    return (
-        <footer className="bg-gray-900 border-t border-gray-800 mt-20">
-            <div className="container mx-auto px-4 py-12">
-                <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
-                    {/* Brand */}
-                    <div className="space-y-4">
-                        <Link href="/" className="flex items-center group">
-                            <Image
-                                src="/logo.svg"
-                                alt="Riocut"
-                                width={566}
-                                height={118}
-                                className="h-8 w-auto group-hover:scale-105 transition-transform duration-300"
-                            />
-                        </Link>
-                        <p className="text-gray-400 text-sm leading-relaxed">
-                            Stream unlimited movies and TV shows. Watch together, discover together.
-                        </p>
-                        <div className="flex gap-3">
-                            <SocialLink href="https://instagram.com/riocut" icon={Instagram} label="Instagram" />
-                            <SocialLink href="https://twitter.com/riocut" icon={Twitter} label="Twitter" />
-                            <SocialLink href="mailto:contact@riocut.com" icon={Mail} label="Email" />
-                        </div>
-                    </div>
+const COLUMNS: { title: string; items: Item[] }[] = [
+    {
+        title: 'Browse',
+        items: [
+            { href: '/movies', label: 'Movies', icon: Clapperboard },
+            { href: '/tv', label: 'Shows', icon: Tv },
+            { href: '/search', label: 'Search', icon: Search },
+            { href: RIOCUT_SPORTS_URL, label: 'Live Sports', icon: Trophy },
+        ],
+    },
+    {
+        title: 'Your stuff',
+        items: [
+            { href: '/watchlist', label: 'My List', icon: Bookmark },
+            { href: '/continue-watching', label: 'Continue Watching', icon: History },
+            { href: '/watch-party', label: 'Watch Party', icon: Users },
+        ],
+    },
+    {
+        title: 'More',
+        items: [
+            { href: BLOG_SITE_URL, label: 'Blog', icon: Newspaper },
+            { href: `mailto:${EMAIL}`, label: 'Contact us', icon: Mail },
+        ],
+    },
+];
 
-                    {/* Browse */}
-                    <div>
-                        <h3 className="text-white font-semibold mb-4 text-lg">Browse</h3>
-                        <ul className="space-y-3">
-                            <FooterLink href="/" icon={Home} text="Home" />
-                            <FooterLink href="/movies" icon={Film} text="Movies" />
-                            <FooterLink href="/tv" icon={Tv} text="TV Shows" />
-                            <FooterLink href={RIOCUT_SPORTS_URL} icon={Activity} text="Live Sports" external />
-                            <FooterLink href={BLOG_SITE_URL} icon={BookOpen} text="Blog" external />
-                        </ul>
-                    </div>
-
-                    {/* Discover */}
-                    <div>
-                        <h3 className="text-white font-semibold mb-4 text-lg">Discover</h3>
-                        <ul className="space-y-3">
-                            <FooterLink href="/trending" text="Trending" />
-                            <FooterLink href="/genres" text="Genres" />
-                            <FooterLink href="/watchlist" text="Watchlist" />
-                            <FooterLink href="/search" text="Search" />
-                        </ul>
-                    </div>
-
-                    {/* Help & Legal */}
-                    <div>
-                        <h3 className="text-white font-semibold mb-4 text-lg">Support</h3>
-                        <ul className="space-y-3">
-                            <FooterLink href="/help" text="Help Center" />
-                            <FooterLink href="/faq" text="FAQ" />
-                            <FooterLink href="/terms" text="Terms of Service" />
-                            <FooterLink href="/privacy" text="Privacy Policy" />
-                        </ul>
-                    </div>
-                </div>
-
-                {/* Bottom Bar */}
-                <div className="mt-12 pt-8 border-t border-gray-800">
-                    <div className="flex flex-col md:flex-row justify-between items-center gap-4">
-                        <p className="text-gray-500 text-sm">
-                            © {currentYear} Riocut. All rights reserved.
-                        </p>
-                        <div className="flex items-center gap-4 text-xs text-gray-600">
-                            <span>Powered by AI & Creativity</span>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </footer>
-    );
-}
-
-// Helper Components
-function SocialLink({ href, icon: Icon, label }: { href: string; icon: React.ComponentType<React.SVGProps<SVGSVGElement>>; label: string }) {
-    return (
-        <a
-            href={href}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="w-10 h-10 bg-gray-800 hover:bg-teal-500 rounded-full flex items-center justify-center transition-all duration-200 hover:scale-110"
-            aria-label={label}
-        >
-            <Icon className="w-4 h-4 text-white" />
-        </a>
-    );
-}
-
-function FooterLink({
-    href,
-    text,
-    icon: Icon,
-    external = false
-}: {
-    href: string;
-    text: string;
-    icon?: React.ComponentType<React.SVGProps<SVGSVGElement>>;
-    external?: boolean;
-}) {
-    const className = "text-gray-400 hover:text-teal-400 transition-colors text-sm flex items-center gap-2 group";
-
-    const content = (
+function FooterLink({ href, label, icon: Icon }: Item) {
+    const external = /^(https?:|mailto:)/.test(href);
+    const body = (
         <>
-            {Icon && <Icon className="w-4 h-4 group-hover:scale-110 transition-transform" />}
-            <span>{text}</span>
+            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white/[0.06] text-white/55 transition group-hover/fl:bg-white group-hover/fl:text-black">
+                <Icon className="h-4 w-4" />
+            </span>
+            <span>{label}</span>
+            {href.startsWith('http') && <ArrowUpRight className="h-3.5 w-3.5 opacity-0 transition group-hover/fl:opacity-60" />}
         </>
     );
+    const cls = 'group/fl flex w-fit items-center gap-3 text-[15px] text-white/60 transition hover:text-white';
+    return external
+        ? <a href={href} className={cls} {...(href.startsWith('http') ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>{body}</a>
+        : <Link href={href} className={cls}>{body}</Link>;
+}
 
-    if (external) {
-        return (
-            <li>
-                <a href={href} className={className} target="_blank" rel="noopener noreferrer">
-                    {content}
-                </a>
-            </li>
-        );
-    }
-
+export default function Footer() {
     return (
-        <li>
-            <Link href={href} className={className}>
-                {content}
-            </Link>
-        </li>
+        <footer className="relative mt-24 px-6 pb-10 pt-16 md:px-14">
+            {/* soft divider that fades at the edges */}
+            <div aria-hidden className="absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-white/15 to-transparent md:inset-x-14" />
+
+            <div className="grid gap-12 md:grid-cols-2 lg:grid-cols-[1.6fr_1fr_1fr_1fr]">
+                <div className="max-w-sm">
+                    <Link href="/" aria-label="Riocut home" className="inline-block transition hover:opacity-90">
+                        <Image src="/logo.svg" alt="Riocut" width={566} height={118} className="h-8 w-auto drop-shadow-[0_0_24px_rgba(45,212,191,0.25)]" />
+                    </Link>
+                    <p className="mt-5 text-[15px] leading-relaxed text-white/60">
+                        Movies, shows and live sports in one place. Pick something, press play.
+                    </p>
+                    <a href={`mailto:${EMAIL}`} className="mt-6 inline-flex h-10 items-center gap-2 rounded-full border border-white/15 bg-white/[0.06] px-4 text-sm text-white/80 backdrop-blur-md transition hover:bg-white hover:text-black">
+                        <Mail className="h-4 w-4" /> {EMAIL}
+                    </a>
+                </div>
+
+                {COLUMNS.map((col) => (
+                    <nav key={col.title} aria-label={col.title}>
+                        <p className="mb-5 text-xs font-semibold uppercase tracking-[0.18em] text-white/40">{col.title}</p>
+                        <ul className="space-y-3.5">
+                            {col.items.map((item) => <li key={item.label}><FooterLink {...item} /></li>)}
+                        </ul>
+                    </nav>
+                ))}
+            </div>
+
+            <div className="mt-14 flex flex-col gap-3 border-t border-white/10 pt-6 text-sm text-white/40 md:flex-row md:items-center md:justify-between">
+                <p>© {new Date().getFullYear()} Riocut</p>
+                <p className="max-w-2xl md:text-right">
+                    Riocut doesn&apos;t host, store or distribute any media. All content comes from third-party providers.
+                </p>
+            </div>
+        </footer>
     );
 }

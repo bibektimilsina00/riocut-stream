@@ -7,7 +7,7 @@ export async function POST(request: NextRequest) {
     try {
         const session = await auth();
 
-        if (!session?.user?.email) {
+        if (!session?.user?.id) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
 
@@ -22,7 +22,7 @@ export async function POST(request: NextRequest) {
         }
 
         const result = await migrateWatchlistFromLocalStorage(
-            session.user.email,
+            session.user.id,
             items
         );
 

@@ -1,41 +1,32 @@
 'use client';
 
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import LiquidTabs from './LiquidTabs';
 import Link from 'next/link';
 import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
 import { useSession, signOut } from 'next-auth/react';
-import { Film, Search, Menu, X, Home, Tv, Heart, LogIn, LogOut, BookOpen, Loader2, Activity, Users, LifeBuoy, PlayCircle, Settings, History } from 'lucide-react';
+import { Film, Search, Home, Bookmark, Clapperboard, Tv, Heart, LogIn, LogOut, BookOpen, Loader2, Activity, Users, LifeBuoy, PlayCircle, Settings, History } from 'lucide-react';
 import NotificationBell from './NotificationBell';
-import { searchMulti } from '@/lib/tmdb';
 
-
-interface SearchSuggestion {
-    id: number;
-    media_type: 'movie' | 'tv';
-    title: string;
-    poster_path: string | null;
-}
 
 export default function Navigation() {
-    const [searchQuery, setSearchQuery] = useState('');
-    const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
     const [userMenuOpen, setUserMenuOpen] = useState(false);
-    const [suggestions, setSuggestions] = useState<SearchSuggestion[]>([]);
-    const [highlighted, setHighlighted] = useState<number>(-1);
-    const [mounted, setMounted] = useState(false);
     const [isSigningOut, setIsSigningOut] = useState(false);
+    // Shrink the header once the page is scrolled.
+    const [compact, setCompact] = useState(false);
+    useEffect(() => {
+        const onScroll = () => setCompact(window.scrollY > 24);
+        onScroll();
+        window.addEventListener('scroll', onScroll, { passive: true });
+        return () => window.removeEventListener('scroll', onScroll);
+    }, []);
     const pathname = usePathname();
+    // A movie or show page lights up its section's tab.
+    const section = pathname?.startsWith('/movie/') ? '/movies' : pathname?.startsWith('/tv/') ? '/tv' : pathname;
     const router = useRouter();
     const { data: session } = useSession();
     const userMenuRef = useRef<HTMLDivElement>(null);
-    const searchInputRef = useRef<HTMLInputElement>(null);
-    const suggestDebounceRef = useRef<number | undefined>(undefined);
-
-    // Prevent hydration mismatch
-    useEffect(() => {
-        setMounted(true);
-    }, []);
 
     // Close user menu when clicking outside
     useEffect(() => {
@@ -54,82 +45,17 @@ export default function Navigation() {
         };
     }, [userMenuOpen]);
 
-    // Autosuggest: debounced as user types
-    useEffect(() => {
-        // Clear previous debounce
-        if (suggestDebounceRef.current) {
-            window.clearTimeout(suggestDebounceRef.current);
-        }
-
-        if (!searchQuery || searchQuery.trim().length < 2) {
-            setSuggestions([]);
-            return;
-        }
-
-        // Skip suggestions on /search — the results grid already filters live.
-        if (pathname === '/search') {
-            setSuggestions([]);
-            return;
-        }
-
-        // debounce 300ms
-        suggestDebounceRef.current = window.setTimeout(async () => {
-            try {
-                const res = await searchMulti(searchQuery.trim(), 1);
-                const items = (res.results || []).filter((it: { media_type: string }) => it.media_type === 'movie' || it.media_type === 'tv');
-                // Map to simplified suggestion items and dedupe by id
-                const uniques: SearchSuggestion[] = [];
-                const seen = new Set();
-                for (const it of items) {
-                    const title = it.media_type === 'movie' ? (it as { title: string }).title : (it as { name: string }).name;
-                    const key = `${it.media_type}-${it.id}`;
-                    if (!seen.has(key)) {
-                        seen.add(key);
-                        uniques.push({
-                            id: it.id,
-                            media_type: it.media_type as 'movie' | 'tv',
-                            title,
-                            poster_path: it.poster_path
-                        });
-                    }
-                    if (uniques.length >= 6) break; // limit suggestions to 6 for navbar
-                }
-                setSuggestions(uniques);
-            } catch (err) {
-                console.error('Autosuggest error:', err);
-                setSuggestions([]);
-            }
-        }, 300);
-
-        return () => {
-            if (suggestDebounceRef.current) window.clearTimeout(suggestDebounceRef.current);
-        };
-    }, [searchQuery, pathname]);
-
-    const handleSearch = (e: React.FormEvent) => {
-        e.preventDefault();
-        if (searchQuery.trim()) {
-            router.push(`/search?q=${encodeURIComponent(searchQuery)}`);
-            setSuggestions([]);
-            setMobileMenuOpen(false);
-        }
-    };
-
     // Memoize navLinks to prevent recreation
     const navLinks = useMemo(() => [
         { href: '/', label: 'Home', icon: Home },
         { href: '/movies', label: 'Movies', icon: Film },
-        { href: '/tv', label: 'TV Shows', icon: Tv },
-        { href: process.env.NEXT_PUBLIC_RIOCUT_SPORTS_URL || 'https://sports.riocut.com', label: 'Live Sports', icon: Activity, external: true },
-        { href: process.env.NEXT_PUBLIC_BLOG_URL || process.env.NEXT_PUBLIC_BLOG_SITE_URL || 'https://blog.riocut.com', label: 'Blog', icon: BookOpen, external: true },
-        { href: '/watchlist', label: 'Watchlist', icon: Heart },
+        { href: '/tv', label: 'Shows', icon: Tv },
+        { href: '/watchlist', label: 'My List', icon: Bookmark },
+        { href: process.env.NEXT_PUBLIC_RIOCUT_SPORTS_URL || 'https://sports.riocut.com', label: 'Sports', icon: Activity, external: true },
+        { href: '/search', label: 'Search', icon: Search, iconOnly: true },
     ], []);
 
     // Memoize handlers to prevent recreation
-    const toggleMobileMenu = useCallback(() => {
-        setMobileMenuOpen(prev => !prev);
-    }, []);
-
     const toggleUserMenu = useCallback(() => {
         setUserMenuOpen(prev => !prev);
     }, []);
@@ -139,21 +65,18 @@ export default function Navigation() {
         try {
             await signOut();
             setUserMenuOpen(false);
-            setMobileMenuOpen(false);
         } finally {
             setIsSigningOut(false);
         }
     }, []);
 
-    const closeMobileMenu = useCallback(() => {
-        setMobileMenuOpen(false);
-    }, []);
-
     return (
-        <header className="sticky top-0 z-50 bg-gray-950/95 backdrop-blur-md border-b border-gray-800 shadow-lg">
-            <div className="container mx-auto px-4 py-3">
-                <div className="flex items-center justify-between gap-3">
+        <>
+        <header data-compact={compact} className="group/nav sticky top-0 z-50">
+            <div className="px-6 py-5 transition-[padding] duration-300 ease-out group-data-[compact=true]/nav:py-3 md:px-14">
+                <div className="relative flex items-center justify-between gap-3">
                     {/* Logo */}
+                    <div className="flex shrink-0 items-center">
                     <Link href="/" className="flex items-center gap-2 group shrink-0">
                         <div className="relative">
                             <Image
@@ -161,133 +84,19 @@ export default function Navigation() {
                                 alt="Riocut"
                                 width={566}
                                 height={118}
-                                className="h-8 w-auto group-hover:scale-105 transition-transform duration-300"
+                                className="h-8 w-auto origin-left drop-shadow-lg transition-transform duration-300 ease-out group-hover:scale-105 group-data-[compact=true]/nav:scale-90"
                                 priority
                             />
                         </div>
                     </Link>
+                    </div>
 
-                    {/* Desktop Navigation - Compact */}
-                    <nav className="hidden lg:flex items-center gap-4">
-                        {navLinks.map((link) => {
-                            const Icon = link.icon;
-                            const isActive = mounted && pathname === link.href && !link.external;
-
-                            if (link.external) {
-                                return (
-                                    <a
-                                        key={link.href}
-                                        href={link.href}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="flex items-center gap-1.5 px-3 py-2 rounded-lg transition-all duration-200 text-sm text-gray-300 hover:text-teal-400 hover:bg-gray-800/50"
-                                    >
-                                        <Icon className="w-4 h-4" />
-                                        <span className="hidden xl:inline">{link.label}</span>
-                                    </a>
-                                );
-                            }
-
-                            return (
-                                <Link
-                                    key={link.href}
-                                    href={link.href}
-                                    className={`flex items-center gap-1.5 px-3 py-2 rounded-lg transition-all duration-200 text-sm ${isActive
-                                        ? 'text-teal-400 bg-teal-500/10'
-                                        : 'text-gray-300 hover:text-teal-400 hover:bg-gray-800/50'
-                                        }`}
-                                >
-                                    <Icon className="w-4 h-4" />
-                                    <span className="hidden xl:inline">{link.label}</span>
-                                </Link>
-                            );
-                        })}
-                    </nav>
+                    <div className="hidden items-center gap-2 rounded-full border border-white/10 bg-black/30 p-1.5 md:flex shadow-2xl shadow-black/30 backdrop-blur-xl origin-right transition-[scale,background-color,box-shadow] duration-300 ease-out group-data-[compact=true]/nav:scale-[0.88] group-data-[compact=true]/nav:bg-black/55 lg:absolute lg:left-1/2 lg:-translate-x-1/2 lg:origin-center">
+                    {/* Desktop Navigation */}
+                    <LiquidTabs links={navLinks} active={section} />
 
                     {/* Right Side - Search & Auth */}
-                    <div className="flex items-center gap-2">
-                        {/* Search Bar - Wider with Auto-suggestions */}
-                        <form onSubmit={handleSearch} className="relative hidden md:block" autoComplete="off">
-                            <input
-                                ref={searchInputRef}
-                                type="text"
-                                value={searchQuery}
-                                onChange={(e) => {
-                                    setSearchQuery(e.target.value);
-                                    setHighlighted(-1);
-                                }}
-                                onKeyDown={(e) => {
-                                    if (e.key === 'ArrowDown') {
-                                        e.preventDefault();
-                                        setHighlighted((h) => Math.min(h + 1, suggestions.length - 1));
-                                    } else if (e.key === 'ArrowUp') {
-                                        e.preventDefault();
-                                        setHighlighted((h) => Math.max(h - 1, 0));
-                                    } else if (e.key === 'Enter') {
-                                        if (highlighted >= 0 && suggestions[highlighted]) {
-                                            e.preventDefault();
-                                            const sel = suggestions[highlighted];
-                                            router.push(`/${sel.media_type}/${sel.id}`);
-                                            setSuggestions([]);
-                                            setSearchQuery('');
-                                        }
-                                    } else if (e.key === 'Escape') {
-                                        setSuggestions([]);
-                                    }
-                                }}
-                                onBlur={() => {
-                                    // Delay to allow click on suggestion
-                                    setTimeout(() => setSuggestions([]), 200);
-                                }}
-                                placeholder="Search movies, TV shows..."
-                                className="bg-gray-800/50 text-white px-4 py-2 pr-10 rounded-full outline-none focus:ring-2 focus:ring-teal-500 focus:bg-gray-800 transition-all w-48 lg:w-64 xl:w-72 text-sm placeholder:text-gray-500"
-                            />
-                            <button
-                                type="submit"
-                                className="absolute right-3 top-1/2 -translate-y-1/2 hover:scale-110 transition-transform"
-                            >
-                                <Search className="w-4 h-4 text-gray-400 hover:text-teal-400" />
-                            </button>
-
-                            {/* Suggestions dropdown */}
-                            {suggestions.length > 0 && (
-                                <ul
-                                    role="listbox"
-                                    className="absolute left-0 right-0 mt-2 bg-gray-900/95 backdrop-blur-sm border border-gray-800 rounded-xl shadow-2xl z-50 max-h-80 overflow-auto"
-                                >
-                                    {suggestions.map((sugg, idx) => (
-                                        <li
-                                            key={`${sugg.media_type}-${sugg.id}`}
-                                            role="option"
-                                            aria-selected={highlighted === idx}
-                                            onMouseDown={(e) => {
-                                                // onMouseDown to prevent blur before click
-                                                e.preventDefault();
-                                                router.push(`/${sugg.media_type}/${sugg.id}`);
-                                                setSuggestions([]);
-                                                setSearchQuery('');
-                                            }}
-                                            onMouseEnter={() => setHighlighted(idx)}
-                                            className={`flex items-center gap-3 px-3 py-2 cursor-pointer hover:bg-gray-800 transition-colors ${highlighted === idx ? 'bg-gray-800' : ''}`}
-                                        >
-
-                                            <Image
-                                                src={sugg.poster_path ? `https://image.tmdb.org/t/p/w92${sugg.poster_path}` : '/placeholder-movie.jpg'}
-                                                alt={sugg.title}
-                                                width={32}
-                                                height={48}
-                                                className="w-8 h-12 object-cover rounded-md shrink-0"
-                                            />
-                                            <div className="flex-1 text-left min-w-0">
-                                                <div className="text-white text-sm font-medium truncate">{sugg.title}</div>
-                                                <div className="text-gray-400 text-xs">{sugg.media_type === 'movie' ? 'Movie' : 'TV Show'}</div>
-                                            </div>
-                                        </li>
-                                    ))}
-                                </ul>
-                            )}
-                        </form>
-
+                    <div className="flex items-center gap-1">
                         {/* Auth Section - Compact with Dropdown */}
                         <div className="hidden md:flex items-center gap-2">
                             {/* Notification Bell */}
@@ -301,7 +110,7 @@ export default function Navigation() {
                                             aria-label="Open user menu"
                                             aria-haspopup="menu"
                                             aria-expanded={userMenuOpen}
-                                            className="relative h-9 w-9 rounded-full bg-gradient-to-br from-teal-500 to-cyan-600 ring-2 ring-gray-800 hover:ring-teal-500/40 transition-all flex items-center justify-center shadow-md focus:outline-none focus-visible:ring-teal-500/60"
+                                            className="relative h-10 w-10 rounded-full bg-gradient-to-br from-teal-500 to-cyan-600 ring-2 ring-white/10 hover:ring-white/40 transition-all flex items-center justify-center shadow-md focus:outline-none focus-visible:ring-white/60"
                                         >
                                             <span className="text-sm font-semibold text-white select-none">
                                                 {((session.user?.name || session.user?.email || 'U').trim().charAt(0) || 'U').toUpperCase()}
@@ -377,7 +186,7 @@ export default function Navigation() {
                                 ) : (
                                     <Link
                                         href="/login"
-                                        className="flex items-center gap-1.5 px-4 py-1.5 bg-teal-500 hover:bg-teal-600 text-white rounded-full transition-all text-sm"
+                                        className="flex h-10 items-center gap-1.5 rounded-full px-4 text-sm font-medium text-white/80 transition hover:bg-white/10 hover:text-white"
                                     >
                                         <LogIn className="w-4 h-4" />
                                         <span>Sign In</span>
@@ -386,113 +195,52 @@ export default function Navigation() {
                             </div>
                         </div>
 
-                        {/* Mobile Menu Button */}
-                        <button
-                            onClick={toggleMobileMenu}
-                            className="lg:hidden text-white hover:text-teal-400 transition-colors p-2"
-                        >
-                            {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
-                        </button>
+                    </div>
                     </div>
                 </div>
 
-                {/* Mobile Menu */}
-                {mobileMenuOpen && (
-                    <div className="lg:hidden mt-4 pb-4 border-t border-gray-800 animate-in slide-in-from-top">
-                        {/* Mobile Search */}
-                        <form onSubmit={handleSearch} className="relative my-4">
-                            <input
-                                type="text"
-                                value={searchQuery}
-                                onChange={(e) => setSearchQuery(e.target.value)}
-                                placeholder="Search..."
-                                className="w-full bg-gray-800/50 text-white px-4 py-2 pr-10 rounded-full outline-none focus:ring-2 focus:ring-teal-500 focus:bg-gray-800 transition-all"
-                            />
-                            <button
-                                type="submit"
-                                className="absolute right-3 top-1/2 -translate-y-1/2"
-                            >
-                                <Search className="w-5 h-5 text-gray-400" />
-                            </button>
-                        </form>
-
-                        {/* Mobile Nav Links */}
-                        <nav className="flex flex-col gap-2">
-                            {navLinks.map((link) => {
-                                const Icon = link.icon;
-                                const isActive = mounted && pathname === link.href && !link.external;
-
-                                if (link.external) {
-                                    return (
-                                        <a
-                                            key={link.href}
-                                            href={link.href}
-                                            target="_blank"
-                                            rel="noopener noreferrer"
-                                            onClick={closeMobileMenu}
-                                            className="flex items-center gap-3 px-4 py-3 rounded-lg transition-all text-gray-300 hover:text-teal-400 hover:bg-gray-800/50"
-                                        >
-                                            <Icon className="w-5 h-5" />
-                                            {link.label}
-                                        </a>
-                                    );
-                                }
-
-                                return (
-                                    <Link
-                                        key={link.href}
-                                        href={link.href}
-                                        onClick={closeMobileMenu}
-                                        className={`flex items-center gap-3 px-4 py-3 rounded-lg transition-all ${isActive
-                                            ? 'text-teal-400 bg-teal-500/10'
-                                            : 'text-gray-300 hover:text-teal-400 hover:bg-gray-800/50'
-                                            }`}
-                                    >
-                                        <Icon className="w-5 h-5" />
-                                        {link.label}
-                                    </Link>
-                                );
-                            })}
-
-                            {/* Mobile Auth Links */}
-                            <div className="mt-2 pt-2 border-t border-gray-800">
-                                {session ? (
-                                    <>
-                                        <div className="flex items-center gap-3 px-4 py-3 text-gray-300 bg-gray-800/30 rounded-lg mb-2">
-                                            <div className="h-10 w-10 rounded-full bg-gradient-to-br from-teal-500 to-cyan-600 flex items-center justify-center shadow-md flex-shrink-0">
-                                                <span className="text-sm font-bold text-white select-none">
-                                                    {((session.user?.name || session.user?.email || 'U').trim().charAt(0) || 'U').toUpperCase()}
-                                                </span>
-                                            </div>
-                                            <div className="min-w-0">
-                                                <p className="text-sm font-medium truncate">{session.user?.name}</p>
-                                                <p className="text-xs text-gray-500 truncate">{session.user?.email}</p>
-                                            </div>
-                                        </div>
-                                        <button
-                                            onClick={handleSignOut}
-                                            className="w-full flex items-center gap-3 px-4 py-3 rounded-lg text-red-400 hover:bg-gray-800/50 transition-all"
-                                        >
-                                            <LogOut className="w-5 h-5" />
-                                            Sign Out
-                                        </button>
-                                    </>
-                                ) : (
-                                    <Link
-                                        href="/login"
-                                        onClick={closeMobileMenu}
-                                        className="flex items-center gap-3 px-4 py-3 bg-teal-500 hover:bg-teal-600 text-white rounded-lg transition-all"
-                                    >
-                                        <LogIn className="w-5 h-5" />
-                                        Sign In
-                                    </Link>
-                                )}
-                            </div>
-                        </nav>
-                    </div>
-                )}
             </div>
         </header>
+        <MobileTabBar session={!!session} pathname={section ?? '/'} />
+        </>
+    );
+}
+
+const MOBILE_TABS = [
+    { href: '/', label: 'Home', icon: Home },
+    { href: '/movies', label: 'Movies', icon: Clapperboard },
+    { href: '/tv', label: 'Shows', icon: Tv },
+    { href: '/watchlist', label: 'My List', icon: Bookmark },
+    { href: '/search', label: 'Search', icon: Search },
+];
+
+/** Phones and tablets: floating glass tab bar at the bottom; a soft pill slides to the active tab. */
+function MobileTabBar({ session, pathname }: { session: boolean; pathname: string }) {
+    const tabs = [...MOBILE_TABS, { href: session ? '/account' : '/login', label: session ? 'Account' : 'Sign in', icon: Settings }];
+    const active = tabs.findIndex((t) => t.href === pathname || (t.icon === Settings && /^\/(account|login|register)$/.test(pathname)));
+    return (
+        <nav data-tabbar aria-label="Main" className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-50 mx-auto max-w-md rounded-full border border-white/10 bg-black/45 p-1.5 shadow-2xl shadow-black/50 backdrop-blur-2xl backdrop-saturate-150 lg:hidden">
+            <div className="relative grid grid-cols-6">
+                {active >= 0 && (
+                    <span
+                        aria-hidden
+                        className="absolute inset-y-0 left-0 rounded-full bg-white/15 transition-transform duration-500 ease-[cubic-bezier(0.65,0,0.25,1)]"
+                        style={{ width: `${100 / tabs.length}%`, transform: `translateX(${active * 100}%)` }}
+                    />
+                )}
+                {tabs.map(({ href, label, icon: Icon }, i) => (
+                    <Link
+                        key={label}
+                        href={href}
+                        aria-label={label}
+                        aria-current={i === active ? 'page' : undefined}
+                        className={`relative grid h-12 place-items-center rounded-full transition active:scale-90 ${i === active ? 'text-white' : 'text-white/60'}`}
+                    >
+                        <Icon className="h-[22px] w-[22px]" />
+                    </Link>
+                ))}
+            </div>
+        </nav>
     );
 }
 

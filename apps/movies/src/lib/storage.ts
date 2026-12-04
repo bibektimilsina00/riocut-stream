@@ -1,12 +1,39 @@
 import { createStorage, type BaseMediaItem } from '@riocut/ui/lib/storage';
+import { getSession } from 'next-auth/react';
 import type { MediaItem } from './tmdb';
 
 const storage = createStorage<MediaItem & BaseMediaItem>('riocut');
 
-export const addToWatchlist = (item: MediaItem, type: 'movie' | 'tv') =>
+const WATCHLIST_KEY = 'riocut_watchlist';
+
+/** Send a signed-out visitor to sign in, coming back here afterwards. */
+export function goToSignIn() {
+    window.location.href = `/login?callbackUrl=${encodeURIComponent(location.pathname + location.search)}`;
+}
+
+/**
+ * My List belongs to an account. Signed out: goes to sign in and returns false.
+ * Signed in: saves on this device straight away (so buttons update) and on the account.
+ */
+export async function addToWatchlist(item: MediaItem, type: 'movie' | 'tv'): Promise<boolean> {
+    if (!(await getSession())) { goToSignIn(); return false; }
     storage.addToWatchlist(item as MediaItem & BaseMediaItem, type);
-export const removeFromWatchlist = (id: number, type: 'movie' | 'tv') =>
+    const title = 'title' in item ? item.title : item.name;
+    fetch('/api/watchlist', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mediaId: item.id, mediaType: type, title, posterPath: item.poster_path }),
+    }).catch(() => {});
+    return true;
+}
+export function removeFromWatchlist(id: number, type: 'movie' | 'tv') {
     storage.removeFromWatchlist(id, type);
+    fetch(`/api/watchlist?mediaId=${id}&mediaType=${type}`, { method: 'DELETE' }).catch(() => {});
+}
+/** Replace this device's copy with the account's list, so save buttons match it. */
+export function setLocalWatchlist(items: { id: number; media_type: 'movie' | 'tv'; title: string; poster_path: string | null }[]) {
+    localStorage.setItem(WATCHLIST_KEY, JSON.stringify(items));
+}
 export const isInWatchlist = (id: number, type: 'movie' | 'tv') =>
     storage.isInWatchlist(id, type);
 export const getWatchlist = () => storage.getWatchlist();

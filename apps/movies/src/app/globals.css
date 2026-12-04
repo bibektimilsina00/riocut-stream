@@ -249,23 +249,13 @@ html[data-scroll-behavior="smooth"] {
   scroll-behavior: smooth;
 }
 
-/* Custom scrollbar */
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+/* No visible page scrollbar; the page still scrolls normally. */
+html {
+  scrollbar-width: none;
 }
 
-::-webkit-scrollbar-track {
-  background: #1a1a1a;
-}
-
-::-webkit-scrollbar-thumb {
-  background: #14b8a6;
-  border-radius: 4px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: #0d9488;
+html::-webkit-scrollbar {
+  display: none;
 }
 
 /* Hide horizontal scrollbars but allow scrolling */
@@ -290,3 +280,36 @@ html[data-scroll-behavior="smooth"] {
     @apply bg-background text-foreground;
   }
 }
+/* Home page: the background takes the hero's colour. Registering the variable as a colour lets it
+   animate, so the page and every gradient that uses it crossfade together when the hero changes. */
+@property --ambient {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #0b0d10;
+}
+html {
+  transition: --ambient 1.2s ease;
+}
+
+/* No rubber-band pull past the top/bottom of the page (macOS/iOS overscroll bounce). */
+html,
+body {
+  overscroll-behavior-y: none;
+}
+
+/* Loading placeholder: a soft light sweeping across. */
+.shimmer {
+  background: linear-gradient(110deg, rgb(255 255 255 / 0.04) 30%, rgb(255 255 255 / 0.11) 50%, rgb(255 255 255 / 0.04) 70%);
+  background-size: 250% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+@keyframes shimmer {
+  from { background-position: 125% 0; }
+  to { background-position: -125% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shimmer { animation: none; }
+}
+
+/* Room for the phone tab bar so the footer isn't hidden under it */
+@media (max-width: 1023px) { body:has([data-tabbar]) { padding-bottom: 6rem; } }

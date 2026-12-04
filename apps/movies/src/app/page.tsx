@@ -1,300 +1,135 @@
 'use client';
 
-import React, { useEffect, useState, useMemo, useCallback, memo } from 'react';
-import Image from 'next/image';
-import Link from 'next/link';
-import { Info, TrendingUp, Star, Tv, Film, Clock } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ChevronDown } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
 
-// Note: For client components, SEO metadata is handled in layout.tsx
-// This component focuses on structured data and content optimization
-
-import {
-  useTrending,
-  usePopular,
-  useTopRated
-} from '@/lib/hooks/useTMDb';
-import { getImageUrl, formatVoteAverage } from '@/lib/api/tmdb';
-import MediaCard from '@/components/catalog/MediaCard';
-import { Button } from '@riocut/ui/components/ui/button';
-import { PlayButton } from '@riocut/ui/components/ui/play-button';
-import Navigation from '@/components/Navigation';
 import Footer from '@/components/Footer';
 import HomePageSEO from '@/components/HomePageSEO';
 import FAQSchema from '@/components/FAQSchema';
-import { getContinueWatching } from '@/lib/storage';
-import { HomePageSkeleton, MediaGridSkeleton } from '@riocut/ui/components/ui/loading-skeletons';
-import { ErrorState } from '@riocut/ui/components/ui/error-states';
+import Hero from '@/components/home/Hero';
+import { AmbientShell, BackToTop } from '@/components/home/Ambient';
+import { ContinueRow, Row, ServiceStrip, useStreamingServices, type ContinueItem, type StreamingService } from '@/components/home/Row';
+import Dropdown from '@/components/home/Dropdown';
+import PickAssistant from '@/components/home/PickAssistant';
+import MoodStrip from '@/components/home/MoodStrip';
+import AdblockNotice from '@/components/home/AdblockNotice';
+import Image from 'next/image';
+import { getImageUrl } from '@/lib/api/tmdb';
+import { tmdb } from '@/components/home/tmdb';
+import { COLLECTIONS } from '@/components/home/collections';
+import { getContinueWatching, removeFromContinueWatching } from '@/lib/storage';
 import type { MediaItem } from '@/lib/api/tmdb';
-import type { ContinueWatchingItem } from '@/lib/storage';
 
-/**
- * Reusable section component with icon and title
- * Memoized to prevent unnecessary re-renders
- */
-const Section = memo(function Section({
-  title,
-  icon,
-  children
-}: {
-  title: string;
-  icon?: React.ReactNode;
-  children: React.ReactNode;
+/** "Movies on [Netflix ▾]" — the service name opens a dropdown of services with their logos. */
+function ServiceTitle({ prefix, services, value, onChange }: {
+    prefix: string;
+    services: StreamingService[];
+    value: number;
+    onChange: (id: number) => void;
 }) {
-  return (
-    <section>
-      <div className="flex items-center gap-3 mb-6">
-        {icon && <div className="text-teal-500">{icon}</div>}
-        <h2 className="text-2xl md:text-3xl font-bold text-white">{title}</h2>
-      </div>
-      {children}
-    </section>
-  );
-});
-
-/**
- * Hero section component with trending content
- * Memoized to prevent re-renders when media doesn't change
- */
-const HeroSection = memo(function HeroSection({ media }: { media: MediaItem | undefined }) {
-  if (!media) return null;
-
-  const heroTitle = 'title' in media ? media.title : media.name;
-  const heroType = media.media_type || ('title' in media ? 'movie' : 'tv');
-
-  return (
-    <section className="relative h-[70vh] md:h-[80vh] flex items-end page-transition">
-      <div className="absolute inset-0">
-        <Image
-          src={getImageUrl(media.backdrop_path || media.poster_path, 'original')}
-          alt={heroTitle || 'Hero'}
-          fill
-          className="object-cover"
-          priority
-        />
-        <div className="absolute inset-0 bg-gradient-to-t from-gray-950 via-gray-950/60 to-transparent" />
-        <div className="absolute inset-0 bg-gradient-to-r from-gray-950 via-transparent to-transparent" />
-      </div>
-
-      <div className="relative container mx-auto px-4 pb-16 md:pb-24 z-10">
-        <div className="max-w-2xl">
-          <div className="flex items-center gap-2 mb-4">
-            <TrendingUp className="w-5 h-5 text-teal-500" />
-            <span className="text-teal-400 font-semibold uppercase text-sm">Trending Now</span>
-          </div>
-
-          <h1 className="mb-4 max-w-2xl text-5xl font-bold text-white md:text-6xl">{heroTitle}</h1>
-          <p className="mb-6 max-w-2xl text-lg text-gray-200 line-clamp-3">{media.overview}</p>
-
-          <div className="flex flex-wrap gap-4 animate-in">
-            <Link href={`/${heroType}/${media.id}/watch`} prefetch={true}>
-              <PlayButton className="btn-press" />
-            </Link>
-            <Link href={`/${heroType}/${media.id}`} prefetch={true}>
-              <Button variant="outline" size="lg" className="gap-2 btn-press">
-                <Info className="w-5 h-5" />
-                More Info
-              </Button>
-            </Link>
-
-            {media.vote_average > 0 && (
-              <div className="ml-4 inline-flex items-center gap-2 bg-yellow-500/20 px-3 py-1 rounded-full">
-                <Star className="w-4 h-4 text-yellow-400" />
-                <span className="text-yellow-400 font-semibold">{formatVoteAverage(media.vote_average)}</span>
-                <span className="text-gray-300 text-sm uppercase">{heroType === 'movie' ? 'Movie' : 'TV Show'}</span>
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-    </section>
-  );
-});
-
-/**
- * Media grid component with error handling and loading states
- * Memoized to prevent re-renders when props don't change
- */
-const MediaGrid = memo(function MediaGrid({
-  data,
-  isLoading,
-  error,
-  title,
-  icon,
-  type,
-  onRetry
-}: {
-  data: MediaItem[] | undefined;
-  isLoading: boolean;
-  error: Error | null;
-  title: string;
-  icon: React.ReactNode;
-  type: 'movie' | 'tv';
-  onRetry: () => void;
-}) {
-  if (isLoading) {
-    return <MediaGridSkeleton title={title} />;
-  }
-
-  if (error) {
+    const name = services.find((s) => s.provider_id === value)?.provider_name ?? '…';
     return (
-      <Section title={title} icon={icon}>
-        <ErrorState
-          title="Failed to load content"
-          message="We couldn't load this section. Please try again."
-          onRetry={onRetry}
-        />
-      </Section>
+        <span className="flex items-center gap-2">
+            {prefix}
+            <Dropdown
+                label={`${prefix} service`}
+                value={String(value)}
+                onChange={(v) => onChange(Number(v))}
+                options={services.map((s) => ({
+                    value: String(s.provider_id),
+                    label: s.provider_name,
+                    icon: <Image src={getImageUrl(s.logo_path, 'w92')} alt="" width={36} height={36} className="h-full w-full object-cover" />,
+                }))}
+                className="group/st flex items-center gap-1 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-teal-300"
+            >
+                <span className="underline decoration-2 underline-offset-[6px] transition group-hover/st:decoration-teal-300">{name}</span>
+                <ChevronDown className="h-5 w-5 text-white/70 transition group-aria-expanded/st:rotate-180" />
+            </Dropdown>
+        </span>
     );
-  }
+}
 
-  if (!data || data.length === 0) {
-    return (
-      <Section title={title} icon={icon}>
-        <div className="text-center py-12">
-          <p className="text-gray-400">No content available</p>
-        </div>
-      </Section>
-    );
-  }
+function CollectionRow({ slug }: { slug: string }) {
+    const c = COLLECTIONS[slug];
+    return <Row title={c.title} href={`/browse/${slug}`} type={c.type} path={c.path} params={c.params} />;
+}
 
-  return (
-    <Section title={title} icon={icon}>
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
-        {data.slice(0, 12).map((media) => (
-          <MediaCard key={media.id} item={media} type={type} />
-        ))}
-      </div>
-    </Section>
-  );
-});
-
-/**
- * Main homepage component with React Query integration
- */
 export default function HomePage() {
-  // Continue watching state (local storage)
-  const [continueWatching, setContinueWatching] = useState<ContinueWatchingItem[]>([]);
+    const [ambient, setAmbient] = useState<string | null>(null);
+    const [continueWatching, setContinueWatching] = useState<ContinueItem[]>([]);
+    const [movieService, setMovieService] = useState(8);
+    const [tvService, setTvService] = useState(8);
+    const [assistant, setAssistant] = useState(false);
+    const [mood, setMood] = useState<number | null>(null);
 
-  // React Query hooks for different content sections
-  const trendingAll = useTrending('all', 'day');
-  const trendingMovies = useTrending('movie', 'week');
-  const trendingTV = useTrending('tv', 'week');
-  const popularMovies = usePopular('movie', 1);
-  const topRatedMovies = useTopRated('movie', 1);
+    useEffect(() => setContinueWatching(getContinueWatching() as unknown as ContinueItem[]), []);
+    const removeContinue = (i: ContinueItem) => {
+        removeFromContinueWatching(i.id, i.media_type);
+        setContinueWatching((list) => list.filter((x) => !(x.id === i.id && x.media_type === i.media_type)));
+    };
 
-  // Load continue watching from localStorage
-  useEffect(() => {
-    const continueData = getContinueWatching();
-    setContinueWatching(continueData);
-  }, []);
+    const { data: trending = [] } = useQuery({
+        queryKey: ['home-trending-all'],
+        staleTime: 10 * 60_000,
+        queryFn: () => tmdb<{ results: MediaItem[] }>('trending/all/day').then((r) => r.results),
+    });
+    const heroItems = useMemo(() => trending.filter((m) => m.backdrop_path && m.overview).slice(0, 8), [trending]);
+    const { data: services = [] } = useStreamingServices();
+    const onColor = useCallback((c: string) => setAmbient(c), []);
 
-  // Memoize retry callbacks to prevent re-creating functions
-  const handleTrendingMoviesRetry = useCallback(() => trendingMovies.refetch(), [trendingMovies]);
-  const handleTrendingTVRetry = useCallback(() => trendingTV.refetch(), [trendingTV]);
-  const handlePopularMoviesRetry = useCallback(() => popularMovies.refetch(), [popularMovies]);
-  const handleTopRatedMoviesRetry = useCallback(() => topRatedMovies.refetch(), [topRatedMovies]);
 
-  // Memoize hero media to prevent unnecessary recalculations
-  const heroMedia = useMemo(() => trendingAll.data?.[0], [trendingAll.data]);
-
-  // Memoize continue watching slice
-  const continueWatchingSlice = useMemo(() => continueWatching.slice(0, 10), [continueWatching]);
-
-  // Show initial loading state when all critical data is loading
-  const isInitialLoading = trendingAll.isLoading && trendingMovies.isLoading && trendingTV.isLoading;
-
-  if (isInitialLoading) {
     return (
-      <div className="min-h-screen bg-gray-950">
-        <Navigation />
-        <HomePageSkeleton />
-        <Footer />
-      </div>
-    );
-  }
+        <AmbientShell color={ambient}>
+            <HomePageSEO trendingItems={trending} />
+            <FAQSchema />
 
-  return (
-    <div className="min-h-screen bg-gray-950">
-      {/* SEO - Structured Data for Trending Content */}
-      <HomePageSEO trendingItems={trendingAll.data} />
-      {/* SEO - FAQ Schema */}
-      <FAQSchema />
-
-      <Navigation />
-
-      {/* Hero Section */}
-      <HeroSection media={heroMedia} />
-
-      {/* Content Sections */}
-      <main className="container mx-auto px-4 py-12 space-y-12">
-        {/* Continue Watching */}
-        {continueWatching.length > 0 && (
-          <Section title="Continue Watching" icon={<Clock className="w-6 h-6" />}>
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
-              {continueWatchingSlice.map((item) => (
-                <div key={`${item.media_type}-${item.id}`} className="relative">
-                  <MediaCard item={item} type={item.media_type} />
-                  {/* Progress Bar */}
-                  {item.progress > 0 && (
-                    <div className="absolute bottom-0 left-0 right-0 h-1 bg-gray-700">
-                      <div
-                        className="h-full bg-teal-500"
-                        style={{ width: `${item.progress}%` }}
-                      />
-                    </div>
-                  )}
-                </div>
-              ))}
+            {/* The header is sticky and transparent; pull the hero up underneath it. */}
+            <div className="-mt-[88px]">
+                <Hero items={heroItems} onColor={onColor} />
             </div>
-          </Section>
-        )}
 
-        {/* Trending Movies */}
-        <MediaGrid
-          data={trendingMovies.data}
-          isLoading={trendingMovies.isLoading}
-          error={trendingMovies.error}
-          title="Trending Movies"
-          icon={<TrendingUp className="w-6 h-6" />}
-          type="movie"
-          onRetry={handleTrendingMoviesRetry}
-        />
+            <main className="relative z-10 -mt-[9vh] space-y-14 md:space-y-16">
+                <ContinueRow items={continueWatching} onRemove={removeContinue} />
+                <AdblockNotice />
+                {services.length > 0 && <ServiceStrip services={services} />}
 
-        {/* Trending TV Shows */}
-        <MediaGrid
-          data={trendingTV.data}
-          isLoading={trendingTV.isLoading}
-          error={trendingTV.error}
-          title="Trending TV Shows"
-          icon={<Tv className="w-6 h-6" />}
-          type="tv"
-          onRetry={handleTrendingTVRetry}
-        />
 
-        {/* Popular Movies */}
-        <MediaGrid
-          data={popularMovies.data?.results}
-          isLoading={popularMovies.isLoading}
-          error={popularMovies.error}
-          title="Popular Movies"
-          icon={<Film className="w-6 h-6" />}
-          type="movie"
-          onRetry={handlePopularMoviesRetry}
-        />
+                <MoodStrip onPick={(m) => { setMood(m); setAssistant(true); }} />
 
-        {/* Top Rated Movies */}
-        <MediaGrid
-          data={topRatedMovies.data?.results}
-          isLoading={topRatedMovies.isLoading}
-          error={topRatedMovies.error}
-          title="Top Rated Movies"
-          icon={<Star className="w-6 h-6 fill-yellow-400 text-yellow-400" />}
-          type="movie"
-          onRetry={handleTopRatedMoviesRetry}
-        />
-      </main>
+                <CollectionRow slug="trending-movies" />
+                <CollectionRow slug="trending-series" />
 
-      <Footer />
-    </div>
-  );
+                <div id="on-service" className="scroll-mt-28 space-y-14 md:space-y-16">
+                    <Row
+                        title={<ServiceTitle prefix="Movies on" services={services} value={movieService} onChange={setMovieService} />}
+                        href={`/provider/${movieService}`}
+                        type="movie"
+                        path="discover/movie"
+                        params={{ with_watch_providers: movieService, watch_region: 'US', sort_by: 'popularity.desc' }}
+                    />
+                    <Row
+                        title={<ServiceTitle prefix="TV Series on" services={services} value={tvService} onChange={setTvService} />}
+                        href={`/provider/${tvService}?type=tv`}
+                        type="tv"
+                        path="discover/tv"
+                        params={{ with_watch_providers: tvService, watch_region: 'US', sort_by: 'popularity.desc' }}
+                    />
+                </div>
+
+                <CollectionRow slug="acclaimed-movies" />
+                <CollectionRow slug="acclaimed-shows" />
+                <CollectionRow slug="popular-movies" />
+                <CollectionRow slug="top-rated-series" />
+                <CollectionRow slug="psychological-thrillers" />
+                <CollectionRow slug="true-story" />
+                <CollectionRow slug="time-travel" />
+                <CollectionRow slug="heist-movies" />
+            </main>
+
+            <Footer />
+            <BackToTop />
+            <PickAssistant open={assistant} mood={mood} onClose={() => setAssistant(false)} />
+        </AmbientShell>
+    );
 }

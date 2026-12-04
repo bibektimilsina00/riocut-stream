@@ -11,11 +11,11 @@ export async function GET() {
     try {
         const session = await auth();
 
-        if (!session?.user?.email) {
+        if (!session?.user?.id) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
 
-        const watchlist = await getWatchlist(session.user.email);
+        const watchlist = await getWatchlist(session.user.id);
 
         return NextResponse.json({ watchlist });
     } catch (error) {
@@ -32,7 +32,7 @@ export async function POST(request: NextRequest) {
     try {
         const session = await auth();
 
-        if (!session?.user?.email) {
+        if (!session?.user?.id) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
 
@@ -46,7 +46,7 @@ export async function POST(request: NextRequest) {
             );
         }
 
-        const item = await addToWatchlist(session.user.email, {
+        const item = await addToWatchlist(session.user.id, {
             mediaId,
             mediaType,
             title,
@@ -68,7 +68,7 @@ export async function DELETE(request: NextRequest) {
     try {
         const session = await auth();
 
-        if (!session?.user?.email) {
+        if (!session?.user?.id) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
 
@@ -83,7 +83,7 @@ export async function DELETE(request: NextRequest) {
             );
         }
 
-        await removeFromWatchlist(session.user.email, parseInt(mediaId), mediaType);
+        await removeFromWatchlist(session.user.id, parseInt(mediaId), mediaType);
 
         return NextResponse.json({ success: true });
     } catch (error) {

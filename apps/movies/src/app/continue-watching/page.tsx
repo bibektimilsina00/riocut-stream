@@ -3,7 +3,6 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import Navigation from '@/components/Navigation';
 import Footer from '@/components/Footer';
 import { Trash2, PlayCircle, Loader2, History, Film, Tv as TvIcon } from 'lucide-react';
 
@@ -66,7 +65,6 @@ export default function ContinueWatchingPage() {
 
     return (
         <div className="min-h-screen bg-gray-950">
-            <Navigation />
             <main className="container mx-auto px-4 py-10">
                 <div className="flex items-center gap-3 mb-6">
                     <History className="w-7 h-7 text-teal-500" />
