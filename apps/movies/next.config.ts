@@ -29,6 +29,9 @@ const nextConfig: NextConfig = {
     '@riocut/realtime',
   ],
   images: {
+    // TMDB already serves resized images from its CDN, and the server's own fetches to
+    // image.tmdb.org time out in production, so browsers load them directly.
+    unoptimized: true,
     remotePatterns: [
       {
         protocol: 'https',
