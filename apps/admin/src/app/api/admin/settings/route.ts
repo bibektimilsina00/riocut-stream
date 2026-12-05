@@ -1,40 +1,21 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdminAuth } from '@/lib/admin-auth';
+import { audit } from '@/lib/audit';
+import { SETTINGS, getSettings, saveSettings } from '@/lib/settings';
 
-export async function GET(request: NextRequest) {
+export async function GET() {
     const { error } = await requireAdminAuth();
     if (error) return error;
-
-    try {
-        const settings = {
-            maintenanceMode: false,
-            maxConcurrentRooms: 100,
-            maxRoomSize: 50,
-            sessionTimeout: 30,
-            enableAnalytics: true,
-            enableNotifications: true,
-            apiRateLimit: 120,
-            defaultLanguage: 'en',
-        };
-
-        return NextResponse.json(settings);
-    } catch (error) {
-        console.error('Error fetching settings:', error);
-        return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
-    }
+    return NextResponse.json({ values: await getSettings(), schema: SETTINGS });
 }
 
-export async function POST(request: NextRequest) {
-    const { error } = await requireAdminAuth();
+export async function PATCH(req: NextRequest) {
+    const { error, session } = await requireAdminAuth();
     if (error) return error;
-
-    try {
-        const body = await request.json();
-        // TODO: Save settings to database or config
-
-        return NextResponse.json({ success: true });
-    } catch (error) {
-        console.error('Error saving settings:', error);
-        return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
-    }
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== 'object') return NextResponse.json({ error: 'Invalid body' }, { status: 400 });
+    const r = await saveSettings(body, session.user.id);
+    if (r.error) return NextResponse.json({ error: r.error }, { status: 400 });
+    if (r.changed.length) await audit(session, 'settings.update', { type: 'setting' }, `Changed ${r.changed.join(', ')}`);
+    return NextResponse.json({ values: await getSettings() });
 }

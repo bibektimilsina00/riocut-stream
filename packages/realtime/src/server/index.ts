@@ -82,6 +82,21 @@ const SocketHandler = (req: NextApiRequest, res: NextApiResponseServerIO) => {
         res.socket.server.io = io;
         setCommentIo(io);
 
+        // Rooms closed from the admin panel: disconnect anyone still inside (checked every 30 s).
+        setInterval(async () => {
+            const codes = [...watchTogetherRooms.keys()];
+            if (!codes.length) return;
+            try {
+                const { prisma } = await import('@riocut/db');
+                const closed = await prisma.watchRoom.findMany({ where: { roomCode: { in: codes }, isActive: false }, select: { roomCode: true } });
+                for (const { roomCode } of closed) {
+                    io.to(roomCode).emit('force-disconnect', { reason: 'This room has been closed.' });
+                    io.in(roomCode).disconnectSockets(true);
+                    watchTogetherRooms.delete(roomCode);
+                }
+            } catch { /* DB hiccup: try again next tick */ }
+        }, 30_000).unref?.();
+
         io.on('connection', (socket) => {
             console.log('New client connected:', socket.id);
 
@@ -227,6 +242,16 @@ const SocketHandler = (req: NextApiRequest, res: NextApiResponseServerIO) => {
                         participants: Array.from(room.participants.values()),
                         messages: room.messages
                     });
+                    return;
+                }
+
+                // A room an admin closed stays closed.
+                const closed = await import('@riocut/services')
+                    .then((m) => m.getWatchRoomByCode(roomCode))
+                    .then((r) => !!r && !r.isActive)
+                    .catch(() => false);
+                if (closed) {
+                    socket.emit('force-disconnect', { reason: 'This room has been closed.' });
                     return;
                 }
 

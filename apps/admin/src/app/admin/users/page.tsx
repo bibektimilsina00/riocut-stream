@@ -1,363 +1,312 @@
 'use client';
 
-import { useState } from 'react';
-import { Trash2, Ban, CheckCircle, Edit, UserPlus, Shield, User as UserIcon, X } from 'lucide-react';
-import { useUsers, useDeleteUser, useUpdateUserBanStatus, type User } from '@/lib/hooks/useAdmin';
+import { Suspense, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'react-toastify';
+import { Ban, Copy, KeyRound, MessageSquare, Search, ShieldCheck, Trash2, User as UserIcon, UserCheck, Users as UsersIcon } from 'lucide-react';
+import { ActionMenu, Badge, Button, Dialog, Drawer, Field, Input, PageHeader, Pagination, Select, Spinner, Table, api, timeAgo, useConfirm } from '@/components/ui';
+import { countryName, flag } from '@/components/admin/analytics/parts';
 
-type EditingUser = {
-    id: string;
-    name: string;
-    email: string;
-    role: string;
-} | null;
+type Row = { id: string; name: string; email: string; role: string; isActive: boolean; isBanned: boolean; createdAt: string; lastSeenAt: string | null };
+const TABS = [
+    { id: 'all', label: 'All', empty: 'No one has signed up yet.' },
+    { id: 'members', label: 'Members', empty: 'No members yet.' },
+    { id: 'admins', label: 'Admins', empty: 'No admins.' },
+    { id: 'new', label: 'New this week', empty: 'Nobody signed up in the last 7 days.' },
+    { id: 'banned', label: 'Banned', empty: 'Nobody is banned.' },
+] as const;
+type TabId = (typeof TABS)[number]['id'];
+type List = { users: Row[]; total: number; page: number; pages: number; counts: Record<TabId, number>; me: string };
 
-export default function UsersPage() {
-    const [searchTerm, setSearchTerm] = useState('');
-    const [filterRole, setFilterRole] = useState('all');
-    const [showCreateModal, setShowCreateModal] = useState(false);
-    const [editingUser, setEditingUser] = useState<EditingUser>(null);
-    const [newUser, setNewUser] = useState({ name: '', email: '', password: '', role: 'user' });
+const TMDB_IMG = 'https://image.tmdb.org/t/p/w92';
 
-    // Fetch users using React Query hook
-    const { data: usersData = { users: [], total: 0 }, isLoading } = useUsers(
-        undefined,
-        searchTerm || undefined
-    );
+function status(u: Pick<Row, 'isBanned' | 'isActive'>) {
+    if (u.isBanned) return <Badge tone="red" dot>Banned</Badge>;
+    if (!u.isActive) return <Badge tone="amber" dot>Inactive</Badge>;
+    return <Badge tone="green" dot>Active</Badge>;
+}
 
-    // Mutations using React Query hooks
-    const deleteUserMutation = useDeleteUser();
-    const banUserMutation = useUpdateUserBanStatus();
+function UsersPage() {
+    const router = useRouter();
+    const pathname = usePathname();
+    const sp = useSearchParams();
+    const [search, setSearch] = useState(sp.get('search') ?? '');
+    const [debounced, setDebounced] = useState(search);
+    const tab = (TABS.find((t) => t.id === sp.get('tab'))?.id ?? 'all') as TabId;
+    const sort = sp.get('sort') ?? 'newest';
+    const page = Number(sp.get('page')) || 1;
+    const openId = sp.get('u');
 
-    // Filter users by role
-    const filteredUsers = filterRole === 'all'
-        ? usersData.users
-        : usersData.users.filter((u: User) => u.role === filterRole);
-
-    const handleCreateUser = async () => {
-        try {
-            const response = await fetch('/api/admin/users/create', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(newUser),
-            });
-            if (response.ok) {
-                setShowCreateModal(false);
-                setNewUser({ name: '', email: '', password: '', role: 'user' });
-                window.location.reload();
-            }
-        } catch (error) {
-            console.error('Error creating user:', error);
-        }
+    const setParam = (patch: Record<string, string | null>) => {
+        const next = new URLSearchParams(sp.toString());
+        for (const [k, v] of Object.entries(patch)) v ? next.set(k, v) : next.delete(k);
+        if (!('page' in patch) && !('u' in patch)) next.delete('page');
+        router.replace(`${pathname}?${next}`, { scroll: false });
     };
 
-    const handleUpdateRole = async (userId: string, newRole: string) => {
-        try {
-            const response = await fetch('/api/admin/users/update-role', {
-                method: 'PATCH',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ userId, role: newRole }),
-            });
-            if (response.ok) {
-                window.location.reload();
-            }
-        } catch (error) {
-            console.error('Error updating role:', error);
-        }
-    };
+    useEffect(() => { const t = setTimeout(() => setDebounced(search.trim()), 250); return () => clearTimeout(t); }, [search]);
+    useEffect(() => { if (debounced !== (sp.get('search') ?? '')) setParam({ search: debounced || null }); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [debounced]);
 
-    const handleUpdateUser = async () => {
-        if (!editingUser) return;
-        try {
-            const response = await fetch('/api/admin/users/update', {
-                method: 'PATCH',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(editingUser),
-            });
-            if (response.ok) {
-                setEditingUser(null);
-                window.location.reload();
-            }
-        } catch (error) {
-            console.error('Error updating user:', error);
-        }
-    };
+    const qs = new URLSearchParams({ page: String(page), sort, ...(debounced && { search: debounced }), ...(tab !== 'all' && { tab }) });
+    const { data, isLoading, isFetching } = useQuery({ queryKey: ['admin', 'users', qs.toString()], queryFn: () => api<List>(`/api/admin/users?${qs}`), placeholderData: keepPreviousData });
+    const qc = useQueryClient();
+    const [confirm, confirmNode] = useConfirm();
+    const act = useMutation({
+        mutationFn: ({ u, body }: { u: Row; body: Record<string, unknown> | null; msg: string }) => api(`/api/admin/users/${u.id}`, body ? { method: 'PATCH', json: body } : { method: 'DELETE' }),
+        onSuccess: (_r, v) => toast.success(v.msg), onError: (e: Error) => toast.error(e.message),
+        onSettled: () => qc.invalidateQueries({ queryKey: ['admin', 'users'] }),
+    });
+    const rowMenu = (u: Row) => [
+        { label: 'Open', icon: <UserIcon />, onClick: () => setParam({ u: u.id }) },
+        { label: 'Comments', icon: <MessageSquare />, href: `/admin/comments?search=${encodeURIComponent(u.email)}` },
+        { label: 'Copy email', icon: <Copy />, onClick: () => navigator.clipboard.writeText(u.email).then(() => toast.success('Email copied')) },
+        // no role change, ban or delete on your own account (the server refuses those too)
+        ...(u.id === data?.me ? [] : ['divider' as const,
+        u.role === 'admin'
+            ? { label: 'Remove admin', icon: <ShieldCheck />, onClick: async () => { if (await confirm({ title: `Remove admin from ${u.name}?`, body: 'They lose access to this panel within a minute.', action: 'Remove admin', danger: true })) act.mutate({ u, body: { role: 'user' }, msg: `${u.name} is no longer an admin` }); } }
+            : { label: 'Make admin', icon: <ShieldCheck />, onClick: async () => { if (await confirm({ title: `Make ${u.name} an admin?`, body: 'They get full access to this panel.', action: 'Make admin' })) act.mutate({ u, body: { role: 'admin' }, msg: `${u.name} is now an admin` }); } },
+        u.isBanned
+            ? { label: 'Unban', icon: <UserCheck />, onClick: () => act.mutate({ u, body: { isBanned: false }, msg: `${u.name} unbanned` }) }
+            : { label: 'Ban', icon: <Ban />, danger: true, onClick: async () => { if (await confirm({ title: `Ban ${u.name}?`, body: 'They are signed out within a minute and can’t sign in again until unbanned.', action: 'Ban', danger: true })) act.mutate({ u, body: { isBanned: true }, msg: `${u.name} banned` }); } },
+        { label: 'Delete', icon: <Trash2 />, danger: true, onClick: async () => { if (await confirm({ title: `Delete ${u.name}?`, body: 'Their account, watchlist, history and comments are removed for good.', action: 'Delete', danger: true })) act.mutate({ u, body: null, msg: `${u.name} deleted` }); } }]),
+    ];
+    // keep showing the last counts while the next page loads
+    const [counts, setCounts] = useState<List['counts']>();
+    useEffect(() => { if (data?.counts) setCounts(data.counts); }, [data?.counts]);
+    const me = data?.me;
 
     return (
-        <div className="space-y-6">
-            {/* Header */}
-            <div className="flex justify-between items-center">
-                <div>
-                    <h1 className="text-3xl font-bold text-white">User Management</h1>
-                    <p className="text-gray-400 mt-2">Manage platform users and permissions</p>
+        <>
+            {confirmNode}
+            <PageHeader
+                title="Users"
+                description="Everyone who signed up on a Riocut site. Click a row for their activity, or use ⋯ to change role, ban or delete."
+            />
+
+            <nav className="mb-4 flex gap-5 overflow-x-auto border-b border-line">
+                {TABS.map((t) => (
+                    <button key={t.id} onClick={() => setParam({ tab: t.id === 'all' ? null : t.id })}
+                        className={`-mb-px flex shrink-0 items-center gap-1.5 border-b-2 pb-2.5 text-13 font-medium transition ${tab === t.id ? 'border-fg text-fg' : 'border-transparent text-fg-3 hover:text-fg'}`}>
+                        {t.label}{counts && <span className="tabular-nums text-fg-4">{counts[t.id].toLocaleString()}</span>}
+                    </button>
+                ))}
+            </nav>
+
+            <div className="mb-3 flex flex-wrap items-center gap-2">
+                <div className="relative min-w-[220px] flex-1">
+                    <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-fg-4" />
+                    <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name or email" className="pl-8" aria-label="Search users" />
                 </div>
-                <button
-                    onClick={() => setShowCreateModal(true)}
-                    className="flex items-center gap-2 px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-lg transition-colors"
-                >
-                    <UserPlus size={20} />
-                    Create User
-                </button>
+                <Select value={sort} onChange={(e) => setParam({ sort: e.target.value })} className="w-auto" aria-label="Sort">
+                    <option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="name">Name A–Z</option>
+                </Select>
+                {isFetching && !isLoading && <Spinner />}
             </div>
 
-            {/* Filters */}
-            <div className="flex gap-4 flex-wrap">
-                <input
-                    type="text"
-                    placeholder="Search users by name or email..."
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                    className="flex-1 min-w-64 px-4 py-2 bg-gray-800 border border-gray-700 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-teal-500"
-                />
-                <select
-                    value={filterRole}
-                    onChange={(e) => setFilterRole(e.target.value)}
-                    className="px-4 py-2 bg-gray-800 border border-gray-700 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-teal-500"
-                >
-                    <option value="all">All Roles</option>
-                    <option value="user">User</option>
-                    <option value="moderator">Moderator</option>
-                    <option value="admin">Admin</option>
-                </select>
-            </div>
+            <Table head={['Name', 'Role', 'Status', 'Last seen', 'Joined', '']} loading={isLoading}
+                empty={debounced ? 'No users match this search.' : TABS.find((t) => t.id === tab)?.empty}>
+                {data?.users.map((u) => (
+                    <tr key={u.id} onClick={() => setParam({ u: u.id })} className="cursor-pointer">
+                        <td>
+                            <div className="flex items-center gap-2.5">
+                                <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-gray-700 text-2xs font-semibold">{(u.name || u.email).charAt(0).toUpperCase()}</span>
+                                <div className="min-w-0">
+                                    <p className="truncate text-fg">{u.name}{u.id === me && <span className="ml-1.5 text-xs text-fg-4">You</span>}</p>
+                                    <p className="truncate text-xs text-fg-4">{u.email}</p>
+                                </div>
+                            </div>
+                        </td>
+                        <td>{u.role === 'admin' ? <Badge tone="accent">Admin</Badge> : <span className="text-fg-3">User</span>}</td>
+                        <td>{status(u)}</td>
+                        <td className="whitespace-nowrap text-fg-3">{timeAgo(u.lastSeenAt)}</td>
+                        <td className="whitespace-nowrap text-fg-3">{new Date(u.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</td>
+                        <td className="w-10" onClick={(e) => e.stopPropagation()}><ActionMenu items={rowMenu(u)} /></td>
+                    </tr>
+                ))}
+            </Table>
+            {data && <Pagination page={data.page} pages={data.pages} total={data.total} onPage={(p) => setParam({ page: String(p) })} />}
 
-            {/* Users Table */}
-            <div className="bg-gray-900 rounded-lg border border-gray-800 overflow-hidden">
-                {isLoading ? (
-                    <div className="flex items-center justify-center h-64">
-                        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-teal-500"></div>
+            <UserDrawer id={openId} onClose={() => setParam({ u: null })} />
+        </>
+    );
+}
+
+type Detail = {
+    user: Row & { updatedAt: string; _count: Record<'watchlist' | 'continueWatching' | 'watchRooms' | 'blogComments' | 'matchComments' | 'tvFavorites', number> };
+    watching: { mediaId: number; mediaType: string; title: string; posterPath: string | null; progress: number; season: number | null; episode: number | null; updatedAt: string }[];
+    watchlist: { mediaId: number; mediaType: string; title: string; posterPath: string | null; addedAt: string }[];
+    matchComments: { id: string; content: string; matchKey: string; createdAt: string }[];
+    blogComments: { id: string; content: string; createdAt: string; post: { title: string; slug: string } }[];
+    rooms: { id: string; roomCode: string; mediaTitle: string; isActive: boolean; createdAt: string }[];
+    events: { app: string; path: string; title: string | null; createdAt: string }[];
+    history: { action: string; summary: string; actorEmail: string; createdAt: string }[];
+    sessions30d: number; lastSeenAt: string | null; lastCountry: string | null; lastDevice: string | null;
+};
+
+function UserDrawer({ id, onClose }: { id: string | null; onClose: () => void }) {
+    const qc = useQueryClient();
+    const [confirm, confirmNode] = useConfirm();
+    const [pw, setPw] = useState<string | null>(null);
+    const { data, isLoading, error } = useQuery({ queryKey: ['admin', 'user', id], queryFn: () => api<Detail>(`/api/admin/users/${id}`), enabled: !!id });
+
+    const patch = useMutation({
+        mutationFn: (body: Record<string, unknown>) => api(`/api/admin/users/${id}`, { method: 'PATCH', json: body }),
+        onSuccess: (_d, body) => {
+            qc.invalidateQueries({ queryKey: ['admin', 'users'] });
+            qc.invalidateQueries({ queryKey: ['admin', 'user', id] });
+            toast.success(body.password ? 'Password changed' : 'Saved');
+            setPw(null);
+        },
+        onError: (e: Error) => toast.error(e.message),
+    });
+    const del = useMutation({
+        mutationFn: () => api(`/api/admin/users/${id}`, { method: 'DELETE' }),
+        onSuccess: () => { qc.invalidateQueries({ queryKey: ['admin', 'users'] }); toast.success('User deleted'); onClose(); },
+        onError: (e: Error) => toast.error(e.message),
+    });
+
+    const u = data?.user;
+    return (
+        <Drawer open={!!id} onClose={onClose} title={u ? u.name : 'User'}>
+            {confirmNode}
+            {isLoading && <Spinner className="mx-auto mt-10" />}
+            {error && <p className="text-13 text-red-400">{(error as Error).message}</p>}
+            {u && data && (
+                <div className="space-y-6">
+                    <div className="flex items-start gap-3">
+                        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-gray-700 text-base font-semibold">{u.name.charAt(0).toUpperCase()}</span>
+                        <div className="min-w-0 flex-1">
+                            <p className="truncate text-[15px] font-medium text-fg">{u.name}</p>
+                            <p className="truncate text-13 text-fg-3">{u.email}</p>
+                            <div className="mt-2 flex flex-wrap gap-1.5">
+                                {status(u)}
+                                {u.role === 'admin' && <Badge tone="accent">Admin</Badge>}
+                            </div>
+                        </div>
                     </div>
-                ) : (
-                    <>
-                        <div className="overflow-x-auto">
-                            <table className="w-full">
-                                <thead>
-                                    <tr className="border-b border-gray-800 bg-gray-800/50">
-                                        <th className="px-6 py-4 text-left text-sm font-semibold text-gray-300">Name</th>
-                                        <th className="px-6 py-4 text-left text-sm font-semibold text-gray-300">Email</th>
-                                        <th className="px-6 py-4 text-left text-sm font-semibold text-gray-300">Role</th>
-                                        <th className="px-6 py-4 text-left text-sm font-semibold text-gray-300">Status</th>
-                                        <th className="px-6 py-4 text-left text-sm font-semibold text-gray-300">Joined</th>
-                                        <th className="px-6 py-4 text-right text-sm font-semibold text-gray-300">Actions</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {filteredUsers.map((user: User) => (
-                                        <tr key={user.id} className="border-b border-gray-800 hover:bg-gray-800/50 transition-colors">
-                                            <td className="px-6 py-4 text-sm text-white font-medium">{user.name}</td>
-                                            <td className="px-6 py-4 text-sm text-gray-400">{user.email}</td>
-                                            <td className="px-6 py-4 text-sm">
-                                                <select
-                                                    value={user.role || 'user'}
-                                                    onChange={(e) => handleUpdateRole(user.id, e.target.value)}
-                                                    className={`px-3 py-1 rounded-full text-xs font-semibold border-none focus:outline-none focus:ring-2 focus:ring-teal-500 cursor-pointer ${user.role === 'admin' ? 'bg-red-500/20 text-red-400' :
-                                                            user.role === 'moderator' ? 'bg-yellow-500/20 text-yellow-400' :
-                                                                'bg-gray-700 text-gray-300'
-                                                        }`}
-                                                >
-                                                    <option value="user">User</option>
-                                                    <option value="moderator">Moderator</option>
-                                                    <option value="admin">Admin</option>
-                                                </select>
-                                            </td>
-                                            <td className="px-6 py-4 text-sm">
-                                                {user.isBanned ? (
-                                                    <span className="text-red-400 font-medium">Banned</span>
-                                                ) : user.isActive !== false ? (
-                                                    <span className="text-green-400 font-medium flex items-center gap-1">
-                                                        <CheckCircle size={16} />
-                                                        Active
-                                                    </span>
-                                                ) : (
-                                                    <span className="text-gray-400">Inactive</span>
-                                                )}
-                                            </td>
-                                            <td className="px-6 py-4 text-sm text-gray-400">
-                                                {new Date(user.createdAt).toLocaleDateString()}
-                                            </td>
-                                            <td className="px-6 py-4 text-right">
-                                                <div className="flex justify-end gap-2">
-                                                    <button
-                                                        onClick={() => setEditingUser({
-                                                            id: user.id,
-                                                            name: user.name || '',
-                                                            email: user.email,
-                                                            role: user.role || 'user'
-                                                        })}
-                                                        className="p-2 rounded-lg bg-teal-500/20 text-teal-400 hover:bg-teal-500/30 transition-colors"
-                                                        title="Edit user"
-                                                    >
-                                                        <Edit size={18} />
-                                                    </button>
-                                                    <button
-                                                        onClick={() => banUserMutation.mutate({ userId: user.id, isBanned: !user.isBanned })}
-                                                        className={`p-2 rounded-lg transition-colors ${user.isBanned
-                                                            ? 'bg-green-500/20 text-green-400 hover:bg-green-500/30'
-                                                            : 'bg-yellow-500/20 text-yellow-400 hover:bg-yellow-500/30'
-                                                            }`}
-                                                        title={user.isBanned ? 'Unban user' : 'Ban user'}
-                                                    >
-                                                        <Ban size={18} />
-                                                    </button>
-                                                    <button
-                                                        onClick={() => {
-                                                            if (confirm(`Are you sure you want to delete ${user.name || user.email}?`)) {
-                                                                deleteUserMutation.mutate(user.id);
-                                                            }
-                                                        }}
-                                                        className="p-2 rounded-lg bg-red-500/20 text-red-400 hover:bg-red-500/30 transition-colors"
-                                                        title="Delete user"
-                                                    >
-                                                        <Trash2 size={18} />
-                                                    </button>
-                                                </div>
-                                            </td>
-                                        </tr>
+
+                    <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-13">
+                        {[
+                            ['Joined', new Date(u.createdAt).toLocaleDateString(undefined, { dateStyle: 'medium' })],
+                            ['Last seen', data.lastSeenAt ? `${timeAgo(data.lastSeenAt)}${data.lastCountry ? ` · ${flag(data.lastCountry)} ${countryName(data.lastCountry)}` : ''}` : 'Never'],
+                            ['Sessions (30 days)', data.sessions30d],
+                            ['Device', data.lastDevice ?? '—'],
+                            ['Watchlist', u._count.watchlist],
+                            ['Comments', u._count.matchComments + u._count.blogComments],
+                            ['Rooms hosted', u._count.watchRooms],
+                            ['TV favourites', u._count.tvFavorites],
+                        ].map(([k, v]) => (
+                            <div key={String(k)}><dt className="text-xs text-fg-4">{k}</dt><dd className="mt-0.5 text-fg-2">{v}</dd></div>
+                        ))}
+                    </dl>
+
+                    <div className="flex flex-wrap gap-2">
+                        {u.isBanned ? (
+                            <Button size="sm" icon={<UserCheck className="h-3.5 w-3.5" />} loading={patch.isPending} onClick={() => patch.mutate({ isBanned: false })}>Unban</Button>
+                        ) : (
+                            <Button size="sm" icon={<Ban className="h-3.5 w-3.5" />} onClick={async () => {
+                                if (await confirm({ title: `Ban ${u.name}?`, body: 'They’re signed out within a minute and can’t sign in again until unbanned.', action: 'Ban user', danger: true })) patch.mutate({ isBanned: true });
+                            }}>Ban</Button>
+                        )}
+                        <Button size="sm" icon={<ShieldCheck className="h-3.5 w-3.5" />} onClick={async () => {
+                            const toAdmin = u.role !== 'admin';
+                            if (await confirm({ title: toAdmin ? `Make ${u.name} an admin?` : `Remove admin from ${u.name}?`, body: toAdmin ? 'Admins can change everything in this panel.' : 'They lose access to this panel immediately.', action: toAdmin ? 'Make admin' : 'Remove admin', danger: !toAdmin }))
+                                patch.mutate({ role: toAdmin ? 'admin' : 'user' });
+                        }}>{u.role === 'admin' ? 'Remove admin' : 'Make admin'}</Button>
+                        <Button size="sm" icon={<KeyRound className="h-3.5 w-3.5" />} onClick={() => setPw('')}>Reset password</Button>
+                        <Button size="sm" variant="ghost" className="hover:!text-red-400" icon={<Trash2 className="h-3.5 w-3.5" />} onClick={async () => {
+                            if (await confirm({ title: `Delete ${u.name}?`, body: 'Their account, watchlist, history and comments are deleted for good.', action: 'Delete user', danger: true })) del.mutate();
+                        }}>Delete</Button>
+                    </div>
+
+                    {data.watching.length > 0 && (
+                        <Section title="Continue watching">
+                            <MediaStrip items={data.watching.map((w) => ({ key: `${w.mediaType}${w.mediaId}`, title: w.title, poster: w.posterPath, sub: w.mediaType === 'tv' && w.season ? `S${w.season} E${w.episode} · ${w.progress}%` : `${w.progress}%`, href: w.mediaType === 'match' ? null : `https://riocut.com/${w.mediaType}/${w.mediaId}` }))} />
+                        </Section>
+                    )}
+                    {data.watchlist.length > 0 && (
+                        <Section title="Watchlist">
+                            <MediaStrip items={data.watchlist.map((w) => ({ key: `${w.mediaType}${w.mediaId}`, title: w.title, poster: w.posterPath, sub: timeAgo(w.addedAt), href: w.mediaType === 'match' ? null : `https://riocut.com/${w.mediaType}/${w.mediaId}` }))} />
+                        </Section>
+                    )}
+                    {data.events.length > 0 && (
+                        <Section title="Recent pages">
+                            <ul className="divide-y divide-line rounded-md border border-line">
+                                {data.events.map((e, i) => (
+                                    <li key={i} className="flex items-center gap-2 px-3 py-1.5 text-13">
+                                        <Badge>{e.app}</Badge>
+                                        <span className="min-w-0 flex-1 truncate text-fg-2" title={e.path}>{e.title || e.path}</span>
+                                        <span className="shrink-0 text-xs text-fg-4">{timeAgo(e.createdAt)}</span>
+                                    </li>
+                                ))}
+                            </ul>
+                        </Section>
+                    )}
+                    {(data.matchComments.length > 0 || data.blogComments.length > 0) && (
+                        <Section title="Comments" action={<Link href={`/admin/comments?search=${encodeURIComponent(u.email)}`} className="text-xs text-fg-3 hover:text-fg">See all</Link>}>
+                            <ul className="space-y-2">
+                                {[...data.matchComments.map((c) => ({ ...c, where: `Match ${c.matchKey.split(':')[0]}` })), ...data.blogComments.map((c) => ({ ...c, where: c.post.title }))]
+                                    .sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt)).slice(0, 6).map((c) => (
+                                        <li key={c.id} className="rounded-md border border-line px-3 py-2 text-13">
+                                            <p className="line-clamp-2 text-fg-2">{c.content}</p>
+                                            <p className="mt-1 text-xs text-fg-4">{c.where} · {timeAgo(c.createdAt)}</p>
+                                        </li>
                                     ))}
-                                </tbody>
-                            </table>
-                        </div>
+                            </ul>
+                        </Section>
+                    )}
+                    {data.history.length > 0 && (
+                        <Section title="Admin history">
+                            <ul className="space-y-1.5 text-13">
+                                {data.history.map((h, i) => (
+                                    <li key={i} className="flex gap-2"><span className="text-fg-2">{h.summary}</span><span className="ml-auto shrink-0 text-xs text-fg-4">{h.actorEmail.split('@')[0]} · {timeAgo(h.createdAt)}</span></li>
+                                ))}
+                            </ul>
+                        </Section>
+                    )}
 
-                        {/* Footer with total */}
-                        <div className="px-6 py-4 bg-gray-800/50 border-t border-gray-800">
-                            <p className="text-sm text-gray-400">
-                                Showing <span className="text-white font-semibold">{filteredUsers.length}</span> of <span className="text-white font-semibold">{usersData.total}</span> users
-                            </p>
+                    <Dialog open={pw !== null} onClose={() => setPw(null)} title="Reset password" description={`Set a new password for ${u.email}. Tell them yourself; no email is sent.`}
+                        footer={<><Button variant="ghost" onClick={() => setPw(null)}>Cancel</Button><Button variant="primary" loading={patch.isPending} disabled={(pw ?? '').length < 8} onClick={() => patch.mutate({ password: pw })}>Set password</Button></>}>
+                        <Field label="New password" hint="At least 8 characters."><Input type="text" autoComplete="new-password" value={pw ?? ''} onChange={(e) => setPw(e.target.value)} /></Field>
+                    </Dialog>
+                </div>
+            )}
+        </Drawer>
+    );
+}
+
+function Section({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {
+    return (
+        <section>
+            <div className="mb-2 flex items-center justify-between"><h3 className="text-xs font-medium text-fg-3">{title}</h3>{action}</div>
+            {children}
+        </section>
+    );
+}
+
+function MediaStrip({ items }: { items: { key: string; title: string; poster: string | null; sub: string; href: string | null }[] }) {
+    return (
+        <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+            {items.map((m) => {
+                const inner = (
+                    <>
+                        <div className="aspect-[2/3] w-full overflow-hidden rounded bg-raised">
+                            {m.poster && <img src={m.poster.startsWith('http') ? m.poster : `${TMDB_IMG}${m.poster}`} alt="" loading="lazy" className="h-full w-full object-cover" />}
                         </div>
+                        <p className="mt-1 truncate text-xs text-fg-2">{m.title}</p>
+                        <p className="truncate text-2xs text-fg-4">{m.sub}</p>
                     </>
-                )}
-            </div>
-
-            {/* Create User Modal */}
-            {showCreateModal && (
-                <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-                    <div className="bg-gray-900 rounded-lg border border-gray-800 p-6 w-full max-w-md">
-                        <div className="flex justify-between items-center mb-4">
-                            <h2 className="text-xl font-bold text-white">Create New User</h2>
-                            <button onClick={() => setShowCreateModal(false)} className="text-gray-400 hover:text-white">
-                                <X size={24} />
-                            </button>
-                        </div>
-                        <div className="space-y-4">
-                            <div>
-                                <label className="block text-sm font-medium text-gray-300 mb-2">Name</label>
-                                <input
-                                    type="text"
-                                    value={newUser.name}
-                                    onChange={(e) => setNewUser({ ...newUser, name: e.target.value })}
-                                    className="w-full px-4 py-2 bg-gray-800 border border-gray-700 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-teal-500"
-                                    placeholder="John Doe"
-                                />
-                            </div>
-                            <div>
-                                <label className="block text-sm font-medium text-gray-300 mb-2">Email</label>
-                                <input
-                                    type="email"
-                                    value={newUser.email}
-                                    onChange={(e) => setNewUser({ ...newUser, email: e.target.value })}
-                                    className="w-full px-4 py-2 bg-gray-800 border border-gray-700 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-teal-500"
-                                    placeholder="user@example.com"
-                                />
-                            </div>
-                            <div>
-                                <label className="block text-sm font-medium text-gray-300 mb-2">Password</label>
-                                <input
-                                    type="password"
-                                    value={newUser.password}
-                                    onChange={(e) => setNewUser({ ...newUser, password: e.target.value })}
-                                    className="w-full px-4 py-2 bg-gray-800 border border-gray-700 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-teal-500"
-                                    placeholder="••••••••"
-                                />
-                            </div>
-                            <div>
-                                <label className="block text-sm font-medium text-gray-300 mb-2">Role</label>
-                                <select
-                                    value={newUser.role}
-                                    onChange={(e) => setNewUser({ ...newUser, role: e.target.value })}
-                                    className="w-full px-4 py-2 bg-gray-800 border border-gray-700 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-teal-500"
-                                >
-                                    <option value="user">User</option>
-                                    <option value="moderator">Moderator</option>
-                                    <option value="admin">Admin</option>
-                                </select>
-                            </div>
-                            <div className="flex gap-3 mt-6">
-                                <button
-                                    onClick={handleCreateUser}
-                                    className="flex-1 px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-lg transition-colors"
-                                >
-                                    Create User
-                                </button>
-                                <button
-                                    onClick={() => setShowCreateModal(false)}
-                                    className="px-4 py-2 bg-gray-800 hover:bg-gray-700 text-white rounded-lg transition-colors"
-                                >
-                                    Cancel
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            )}
-
-            {/* Edit User Modal */}
-            {editingUser && (
-                <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-                    <div className="bg-gray-900 rounded-lg border border-gray-800 p-6 w-full max-w-md">
-                        <div className="flex justify-between items-center mb-4">
-                            <h2 className="text-xl font-bold text-white">Edit User</h2>
-                            <button onClick={() => setEditingUser(null)} className="text-gray-400 hover:text-white">
-                                <X size={24} />
-                            </button>
-                        </div>
-                        <div className="space-y-4">
-                            <div>
-                                <label className="block text-sm font-medium text-gray-300 mb-2">Name</label>
-                                <input
-                                    type="text"
-                                    value={editingUser.name}
-                                    onChange={(e) => setEditingUser({ ...editingUser, name: e.target.value })}
-                                    className="w-full px-4 py-2 bg-gray-800 border border-gray-700 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-teal-500"
-                                />
-                            </div>
-                            <div>
-                                <label className="block text-sm font-medium text-gray-300 mb-2">Email</label>
-                                <input
-                                    type="email"
-                                    value={editingUser.email}
-                                    onChange={(e) => setEditingUser({ ...editingUser, email: e.target.value })}
-                                    className="w-full px-4 py-2 bg-gray-800 border border-gray-700 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-teal-500"
-                                />
-                            </div>
-                            <div>
-                                <label className="block text-sm font-medium text-gray-300 mb-2">Role</label>
-                                <select
-                                    value={editingUser.role}
-                                    onChange={(e) => setEditingUser({ ...editingUser, role: e.target.value })}
-                                    className="w-full px-4 py-2 bg-gray-800 border border-gray-700 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-teal-500"
-                                >
-                                    <option value="user">User</option>
-                                    <option value="moderator">Moderator</option>
-                                    <option value="admin">Admin</option>
-                                </select>
-                            </div>
-                            <div className="flex gap-3 mt-6">
-                                <button
-                                    onClick={handleUpdateUser}
-                                    className="flex-1 px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-lg transition-colors"
-                                >
-                                    Save Changes
-                                </button>
-                                <button
-                                    onClick={() => setEditingUser(null)}
-                                    className="px-4 py-2 bg-gray-800 hover:bg-gray-700 text-white rounded-lg transition-colors"
-                                >
-                                    Cancel
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            )}
+                );
+                return m.href
+                    ? <a key={m.key} href={m.href} target="_blank" rel="noopener noreferrer" className="w-[72px] shrink-0 hover:opacity-80">{inner}</a>
+                    : <div key={m.key} className="w-[72px] shrink-0">{inner}</div>;
+            })}
         </div>
     );
+}
+
+export default function Page() {
+    return <Suspense fallback={<UsersIcon className="hidden" />}><UsersPage /></Suspense>;
 }

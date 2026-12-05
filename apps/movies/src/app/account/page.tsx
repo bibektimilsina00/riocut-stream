@@ -44,10 +44,10 @@ export default function AccountPage() {
     }, []);
 
     return (
-        <div className="min-h-screen bg-gray-950">
+        <div className="relative min-h-screen text-white">
             <main className="container mx-auto px-4 py-10 max-w-3xl">
                 {loading ? (
-                    <div className="flex items-center gap-2 text-gray-400">
+                    <div className="flex items-center gap-2 text-white/55">
                         <Loader2 className="w-4 h-4 animate-spin" /> Loading account…
                     </div>
                 ) : loadErr ? (
@@ -75,13 +75,13 @@ function ProfileHeader({ account }: { account: Account }) {
     });
     return (
         <header className="flex items-center gap-5">
-            <div className="h-20 w-20 rounded-full bg-gradient-to-br from-teal-500 to-cyan-600 flex items-center justify-center shadow-lg ring-4 ring-teal-500/20">
-                <span className="text-3xl font-bold text-white select-none">{initial}</span>
+            <div className="h-20 w-20 rounded-full bg-gradient-to-br from-teal-300 to-cyan-500 text-black flex items-center justify-center">
+                <span className="text-3xl font-bold text-black select-none">{initial}</span>
             </div>
             <div className="min-w-0">
                 <h1 className="text-2xl font-bold text-white truncate">{account.name}</h1>
-                <p className="text-sm text-gray-400 truncate">{account.email}</p>
-                <p className="text-xs text-gray-500 mt-1 flex items-center gap-1.5">
+                <p className="text-sm text-white/55 truncate">{account.email}</p>
+                <p className="text-xs text-white/40 mt-1 flex items-center gap-1.5">
                     <Calendar className="w-3 h-3" />
                     Member since {memberSince}
                 </p>
@@ -133,7 +133,7 @@ function ProfileForm({ account, onUpdated }: { account: Account; onUpdated: (a: 
                         value={name}
                         onChange={(e) => setName(e.target.value)}
                         maxLength={60}
-                        className="w-full bg-gray-900 border border-gray-800 rounded-lg pl-10 pr-3 py-2.5 text-sm text-white focus:border-teal-500/60 focus:ring-2 focus:ring-teal-500/20 outline-none"
+                        className="w-full bg-white/[0.06] border border-white/10 rounded-2xl pl-10 pr-3 py-2.5 text-sm text-white focus:border-white/30 focus:bg-white/[0.09] outline-none"
                     />
                 </Field>
                 <Field icon={Mail} label="Email" hint="Email is locked and used for sign-in.">
@@ -142,7 +142,7 @@ function ProfileForm({ account, onUpdated }: { account: Account; onUpdated: (a: 
                         value={account.email}
                         readOnly
                         disabled
-                        className="w-full bg-gray-900/60 border border-gray-800 rounded-lg pl-10 pr-3 py-2.5 text-sm text-gray-400 outline-none cursor-not-allowed"
+                        className="w-full bg-white/[0.03] border border-white/10 rounded-2xl pl-10 pr-3 py-2.5 text-sm text-white/55 outline-none cursor-not-allowed"
                     />
                 </Field>
                 {error ? <ErrorBox>{error}</ErrorBox> : null}
@@ -155,7 +155,7 @@ function ProfileForm({ account, onUpdated }: { account: Account; onUpdated: (a: 
                     <button
                         type="submit"
                         disabled={!dirty || saving}
-                        className="inline-flex items-center gap-2 rounded-lg bg-teal-500 hover:bg-teal-600 disabled:opacity-50 disabled:cursor-not-allowed px-4 py-2 text-sm font-semibold text-white transition-colors"
+                        className="inline-flex items-center gap-2 rounded-full bg-white hover:bg-white/85 disabled:opacity-50 disabled:cursor-not-allowed px-5 py-2.5 text-sm font-semibold text-black transition"
                     >
                         {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
                         Save changes
@@ -222,13 +222,13 @@ function PasswordForm() {
                         onChange={(e) => setCurrent(e.target.value)}
                         required
                         autoComplete="current-password"
-                        className="w-full bg-gray-900 border border-gray-800 rounded-lg pl-10 pr-10 py-2.5 text-sm text-white focus:border-teal-500/60 focus:ring-2 focus:ring-teal-500/20 outline-none"
+                        className="w-full bg-white/[0.06] border border-white/10 rounded-2xl pl-10 pr-10 py-2.5 text-sm text-white focus:border-white/30 focus:bg-white/[0.09] outline-none"
                     />
                     <button
                         type="button"
                         tabIndex={-1}
                         onClick={() => setShowCurrent((v) => !v)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-300"
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-white/40 hover:text-white/80"
                         aria-label={showCurrent ? 'Hide password' : 'Show password'}
                     >
                         {showCurrent ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -242,13 +242,13 @@ function PasswordForm() {
                         required
                         minLength={6}
                         autoComplete="new-password"
-                        className="w-full bg-gray-900 border border-gray-800 rounded-lg pl-10 pr-10 py-2.5 text-sm text-white focus:border-teal-500/60 focus:ring-2 focus:ring-teal-500/20 outline-none"
+                        className="w-full bg-white/[0.06] border border-white/10 rounded-2xl pl-10 pr-10 py-2.5 text-sm text-white focus:border-white/30 focus:bg-white/[0.09] outline-none"
                     />
                     <button
                         type="button"
                         tabIndex={-1}
                         onClick={() => setShowNew((v) => !v)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-300"
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-white/40 hover:text-white/80"
                         aria-label={showNew ? 'Hide password' : 'Show password'}
                     >
                         {showNew ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -262,7 +262,7 @@ function PasswordForm() {
                         required
                         minLength={6}
                         autoComplete="new-password"
-                        className="w-full bg-gray-900 border border-gray-800 rounded-lg pl-10 pr-3 py-2.5 text-sm text-white focus:border-teal-500/60 focus:ring-2 focus:ring-teal-500/20 outline-none"
+                        className="w-full bg-white/[0.06] border border-white/10 rounded-2xl pl-10 pr-3 py-2.5 text-sm text-white focus:border-white/30 focus:bg-white/[0.09] outline-none"
                     />
                 </Field>
                 {error ? <ErrorBox>{error}</ErrorBox> : null}
@@ -275,7 +275,7 @@ function PasswordForm() {
                     <button
                         type="submit"
                         disabled={saving || !current || !next || !confirm}
-                        className="inline-flex items-center gap-2 rounded-lg bg-teal-500 hover:bg-teal-600 disabled:opacity-50 disabled:cursor-not-allowed px-4 py-2 text-sm font-semibold text-white transition-colors"
+                        className="inline-flex items-center gap-2 rounded-full bg-white hover:bg-white/85 disabled:opacity-50 disabled:cursor-not-allowed px-5 py-2.5 text-sm font-semibold text-black transition"
                     >
                         {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
                         Update password
@@ -290,7 +290,7 @@ function DangerZone() {
     const [signingOut, setSigningOut] = useState(false);
     return (
         <Section title="Session">
-            <p className="text-sm text-gray-400">Sign out of this device. You can sign back in at any time.</p>
+            <p className="text-sm text-white/55">Sign out of this device. You can sign back in at any time.</p>
             <div className="pt-3">
                 <button
                     onClick={async () => {
@@ -310,10 +310,10 @@ function DangerZone() {
 
 function Section({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
     return (
-        <section className="bg-gray-900/40 border border-gray-800 rounded-2xl p-6">
+        <section className="bg-white/[0.04] border border-white/10 rounded-3xl p-6 backdrop-blur-md">
             <div className="mb-4">
                 <h2 className="text-lg font-semibold text-white">{title}</h2>
-                {description ? <p className="text-sm text-gray-400 mt-1">{description}</p> : null}
+                {description ? <p className="text-sm text-white/55 mt-1">{description}</p> : null}
             </div>
             {children}
         </section>
@@ -333,12 +333,12 @@ function Field({
 }) {
     return (
         <label className="block">
-            <span className="text-xs text-gray-400 mb-1.5 inline-block">{label}</span>
+            <span className="text-xs text-white/55 mb-1.5 inline-block">{label}</span>
             <div className="relative">
-                <Icon className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
+                <Icon className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-white/40" />
                 {children}
             </div>
-            {hint ? <span className="text-[11px] text-gray-500 mt-1 inline-block">{hint}</span> : null}
+            {hint ? <span className="text-[11px] text-white/40 mt-1 inline-block">{hint}</span> : null}
         </label>
     );
 }

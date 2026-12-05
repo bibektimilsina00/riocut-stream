@@ -2,35 +2,18 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
-    --background: #0c0a09;
-    --foreground: #fafaf9;
-}
+/* Linear dark. Colours live in tailwind.config.ts. */
+:root { color-scheme: dark; }
+html, body { background: #0f0f10; color: #ededef; }
+body { font-feature-settings: 'cv01', 'ss03'; -webkit-font-smoothing: antialiased; }
+a { color: inherit; text-decoration: none; }
+::selection { background: rgba(45, 212, 191, 0.35); }
 
-* {
-    box-sizing: border-box;
-    padding: 0;
-    margin: 0;
-}
+/* App-style shell: the page itself never scrolls or rubber-bands; only the content pane does. */
+html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 
-html,
-body {
-    max-width: 100vw;
-    overflow-x: hidden;
-}
+/* No visible scrollbars anywhere in the admin (scrolling still works with wheel, trackpad and keys). */
+* { scrollbar-width: none; }
+*::-webkit-scrollbar { display: none; }
 
-body {
-    color: var(--foreground);
-    background: var(--background);
-}
-
-a {
-    color: inherit;
-    text-decoration: none;
-}
-
-@media (prefers-color-scheme: dark) {
-    html {
-        color-scheme: dark;
-    }
-}
+:focus-visible { outline: 1px solid #6b6b72; outline-offset: 1px; }

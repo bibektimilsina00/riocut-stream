@@ -1,128 +1,64 @@
-'use client';
-
-export const dynamic = 'force-dynamic';
-
-import { useEffect } from 'react';
-import { useRouter } from 'next/navigation';
-import { Users, ArrowRight } from 'lucide-react';
 import Link from 'next/link';
+import { ArrowRight, Film, MessageCircle, MousePointerClick, ShieldCheck, Users, Video } from 'lucide-react';
 import Footer from '@/components/Footer';
 
+const STEPS = [
+    { icon: Film, title: 'Pick something', text: 'Open any movie or show you want to watch.' },
+    { icon: MousePointerClick, title: 'Press Watch Together', text: 'It’s on the title page, next to Play.' },
+    { icon: Users, title: 'Share the code', text: 'Friends join with the 6-digit room code.' },
+];
+const FEATURES = [
+    { icon: Video, title: 'Video calling', text: 'See each other while you watch.' },
+    { icon: MessageCircle, title: 'Live chat', text: 'React to every scene as it happens.' },
+    { icon: ShieldCheck, title: 'Private rooms', text: 'Sign-in required; only people with the code get in.' },
+];
+
+export const metadata = { title: 'Watch Party' };
+
 export default function WatchPartyPage() {
-    const router = useRouter();
-
-    // Redirect after 5 seconds
-    useEffect(() => {
-        const timer = setTimeout(() => {
-            router.push('/');
-        }, 5000);
-
-        return () => clearTimeout(timer);
-    }, [router]);
-
     return (
-        <div className="min-h-screen bg-gray-950">
+        <div className="relative min-h-screen text-white">
+            <main className="relative z-10 mx-auto max-w-5xl px-6 pb-16 pt-12 md:pt-20">
+                <span className="grid h-14 w-14 place-items-center rounded-full bg-gradient-to-br from-teal-300 to-cyan-500 text-black">
+                    <Users className="h-6 w-6" />
+                </span>
+                <h1 className="mt-6 text-5xl font-bold tracking-tight md:text-6xl">Watch Party</h1>
+                <p className="mt-3 max-w-xl text-lg text-white/60">Watch movies and shows in sync with friends, with video and chat built in.</p>
 
-            <div className="flex items-center justify-center min-h-[calc(100vh-200px)] px-4">
-                <div className="max-w-2xl w-full text-center space-y-8">
-                    <div className="space-y-4">
-                        <Users size={80} className="mx-auto text-teal-500" />
-                        <h1 className="text-4xl md:text-5xl font-bold text-white">Watch Together</h1>
-                        <p className="text-xl text-gray-400">
-                            Experience movies and TV shows with friends in real-time!
-                        </p>
-                    </div>
-
-                    <div className="bg-gray-900 border border-gray-800 rounded-xl p-8 space-y-6">
-                        <div className="space-y-4 text-left">
-                            <h2 className="text-2xl font-bold text-white">How to use Watch Together:</h2>
-
-                            <div className="space-y-3">
-                                <div className="flex items-start gap-3">
-                                    <div className="flex-shrink-0 w-8 h-8 bg-teal-500 rounded-full flex items-center justify-center text-white font-bold">
-                                        1
-                                    </div>
-                                    <div>
-                                        <p className="text-gray-300">
-                                            <span className="font-semibold text-white">Find a movie or TV show</span> you want to watch
-                                        </p>
-                                    </div>
-                                </div>
-
-                                <div className="flex items-start gap-3">
-                                    <div className="flex-shrink-0 w-8 h-8 bg-teal-500 rounded-full flex items-center justify-center text-white font-bold">
-                                        2
-                                    </div>
-                                    <div>
-                                        <p className="text-gray-300">
-                                            <span className="font-semibold text-white">Click the &ldquo;Watch Together&rdquo; button</span> on the movie/TV page
-                                        </p>
-                                    </div>
-                                </div>
-
-                                <div className="flex items-start gap-3">
-                                    <div className="flex-shrink-0 w-8 h-8 bg-teal-500 rounded-full flex items-center justify-center text-white font-bold">
-                                        3
-                                    </div>
-                                    <div>
-                                        <p className="text-gray-300">
-                                            <span className="font-semibold text-white">Create a room or join with a code</span> to watch with friends
-                                        </p>
-                                    </div>
-                                </div>
-
-                                <div className="flex items-start gap-3">
-                                    <div className="flex-shrink-0 w-8 h-8 bg-teal-500 rounded-full flex items-center justify-center text-white font-bold">
-                                        4
-                                    </div>
-                                    <div>
-                                        <p className="text-gray-300">
-                                            <span className="font-semibold text-white">Enjoy video calling, voice chat, and real-time messaging</span> while watching together!
-                                        </p>
-                                    </div>
-                                </div>
+                <ol className="mt-12 grid gap-3 md:grid-cols-3">
+                    {STEPS.map(({ icon: Icon, title, text }, i) => (
+                        <li key={title} className="rounded-3xl border border-white/10 bg-white/[0.04] p-6 backdrop-blur-md">
+                            <div className="flex items-center justify-between">
+                                <span className="grid h-10 w-10 place-items-center rounded-full bg-white/[0.08] text-white/80"><Icon className="h-5 w-5" /></span>
+                                <span className="text-sm text-white/30">0{i + 1}</span>
                             </div>
-                        </div>
+                            <p className="mt-5 font-semibold">{title}</p>
+                            <p className="mt-1 text-sm text-white/55">{text}</p>
+                        </li>
+                    ))}
+                </ol>
 
-                        <div className="pt-4 border-t border-gray-800">
-                            <Link href="/">
-                                <button className="w-full py-4 px-6 bg-gradient-to-r from-teal-600 to-teal-500 hover:from-teal-500 hover:to-teal-600 text-white font-semibold rounded-lg transition-all duration-200 flex items-center justify-center gap-2">
-                                    Browse Movies & TV Shows
-                                    <ArrowRight size={20} />
-                                </button>
-                            </Link>
-                        </div>
-
-                        <p className="text-sm text-gray-500">
-                            Redirecting to homepage in 5 seconds...
-                        </p>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-left">
-                        <div className="bg-gray-900/50 border border-gray-800 rounded-lg p-4">
-                            <h3 className="text-lg font-semibold text-white mb-2">🎥 Video Calling</h3>
-                            <p className="text-sm text-gray-400">
-                                See your friends while watching together with built-in video calling
-                            </p>
-                        </div>
-
-                        <div className="bg-gray-900/50 border border-gray-800 rounded-lg p-4">
-                            <h3 className="text-lg font-semibold text-white mb-2">💬 Real-time Chat</h3>
-                            <p className="text-sm text-gray-400">
-                                React and discuss the movie in real-time with instant messaging
-                            </p>
-                        </div>
-
-                        <div className="bg-gray-900/50 border border-gray-800 rounded-lg p-4">
-                            <h3 className="text-lg font-semibold text-white mb-2">🔒 Secure Rooms</h3>
-                            <p className="text-sm text-gray-400">
-                                Login required for safety. Share 6-digit codes with friends only
-                            </p>
-                        </div>
-                    </div>
+                <div className="mt-8 flex flex-wrap gap-3">
+                    <Link href="/movies" className="flex h-12 items-center gap-2 rounded-full bg-white px-6 font-semibold text-black transition hover:bg-white/85 active:scale-95">
+                        Browse movies <ArrowRight className="h-4 w-4" />
+                    </Link>
+                    <Link href="/tv" className="flex h-12 items-center gap-2 rounded-full border border-white/15 bg-white/10 px-6 font-semibold backdrop-blur-md transition hover:bg-white/20 active:scale-95">
+                        Browse shows
+                    </Link>
                 </div>
-            </div>
 
+                <ul className="mt-16 grid gap-6 border-t border-white/10 pt-10 md:grid-cols-3">
+                    {FEATURES.map(({ icon: Icon, title, text }) => (
+                        <li key={title} className="flex gap-4">
+                            <Icon className="mt-0.5 h-5 w-5 shrink-0 text-teal-300" />
+                            <div>
+                                <p className="font-medium">{title}</p>
+                                <p className="mt-1 text-sm text-white/55">{text}</p>
+                            </div>
+                        </li>
+                    ))}
+                </ul>
+            </main>
             <Footer />
         </div>
     );

@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import io, { type Socket } from 'socket.io-client';
-import { MessageSquare, Send, Trash2, CornerDownRight, X, ArrowDown, SmilePlus, Radio, ChevronDown, ChevronUp } from 'lucide-react';
+import { MessageSquare, Send, Trash2, CornerDownRight, X, ArrowDown, SmilePlus, Radio, ChevronDown, ChevronUp, Flag } from 'lucide-react';
 
 // ---- DTO ----
 interface ReactionDTO { type: string; count: number; reacted: boolean }
@@ -18,7 +18,9 @@ interface CommentDTO {
     reactions: ReactionDTO[];
     replies: CommentDTO[];
     canDelete: boolean;
+    pending?: boolean;
 }
+const REPORT_REASONS = [{ id: 'spam', label: 'Spam' }, { id: 'abuse', label: 'Abusive' }, { id: 'spoiler', label: 'Spoiler' }, { id: 'other', label: 'Other' }];
 
 const REACTIONS: Array<{ type: string; emoji: string }> = [
     { type: 'like', emoji: '👍' }, { type: 'love', emoji: '❤️' }, { type: 'laugh', emoji: '😂' },
@@ -126,9 +128,21 @@ export default function CommentSection({ matchKey }: { matchKey: string }) {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ matchKey, ...vars, ...ident }),
             });
+            const j = await res.json();
+            if (!res.ok) throw new Error(j.error ?? 'failed');
+            return !!j.held;
+        },
+        onSuccess: (held) => { stickRef.current = true; setNotice(held ? 'Your message is waiting for a moderator. Only you can see it until then.' : ''); invalidate(); },
+    });
+    const [notice, setNotice] = useState('');
+    const report = useMutation({
+        mutationFn: async (vars: { id: string; reason: string }) => {
+            const res = await fetch(`/api/match-comments/${vars.id}/report`, {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason: vars.reason, ...ident }),
+            });
             if (!res.ok) throw new Error((await res.json()).error ?? 'failed');
         },
-        onSuccess: () => { stickRef.current = true; invalidate(); },
+        onSuccess: () => { setNotice('Thanks. A moderator will take a look.'); invalidate(); },
     });
     const removeComment = useMutation({
         mutationFn: async (id: string) => {
@@ -176,7 +190,8 @@ export default function CommentSection({ matchKey }: { matchKey: string }) {
                             <Message key={c.id} c={c} canPost={canPost}
                                 onReact={(id, t) => react.mutate({ id, type: t })}
                                 onDelete={(id) => removeComment.mutate(id)}
-                                onReply={(id, name) => setReplyTo({ id, name })} />
+                                onReply={(id, name) => setReplyTo({ id, name })}
+                                onReport={(id, reason) => report.mutate({ id, reason })} />
                         ))
                     )}
                 </div>
@@ -191,7 +206,8 @@ export default function CommentSection({ matchKey }: { matchKey: string }) {
                 canPost={canPost}
                 isMember={isMember}
                 submitting={addComment.isPending}
-                error={addComment.error?.message}
+                error={addComment.error?.message ?? report.error?.message}
+                notice={notice}
                 replyTo={replyTo}
                 onCancelReply={() => setReplyTo(null)}
                 onSend={send}
@@ -200,14 +216,13 @@ export default function CommentSection({ matchKey }: { matchKey: string }) {
     );
 }
 
-function Message({ c, canPost, onReact, onDelete, onReply }: {
-    c: CommentDTO; canPost: boolean;
-    onReact: (id: string, type: string) => void; onDelete: (id: string) => void; onReply: (id: string, name: string) => void;
-}) {
+type Handlers = { onReact: (id: string, type: string) => void; onDelete: (id: string) => void; onReply: (id: string, name: string) => void; onReport: (id: string, reason: string) => void };
+
+function Message({ c, canPost, ...h }: { c: CommentDTO; canPost: boolean } & Handlers) {
     const [openReplies, setOpenReplies] = useState(false);
     return (
         <div className="px-1 py-1.5">
-            <CommentRow c={c} canPost={canPost} onReact={onReact} onDelete={onDelete} onReply={onReply} />
+            <CommentRow c={c} canPost={canPost} {...h} />
             {c.replies.length > 0 ? (
                 <div className="ml-11 mt-1">
                     <button onClick={() => setOpenReplies((v) => !v)} className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium text-teal-400 hover:bg-teal-500/10">
@@ -216,7 +231,7 @@ function Message({ c, canPost, onReact, onDelete, onReply }: {
                     </button>
                     {openReplies ? (
                         <div className="mt-1 space-y-2">
-                            {c.replies.map((r) => <CommentRow key={r.id} c={r} canPost={canPost} reply onReact={onReact} onDelete={onDelete} onReply={onReply} />)}
+                            {c.replies.map((r) => <CommentRow key={r.id} c={r} canPost={canPost} reply {...h} />)}
                         </div>
                     ) : null}
                 </div>
@@ -225,11 +240,9 @@ function Message({ c, canPost, onReact, onDelete, onReply }: {
     );
 }
 
-function CommentRow({ c, canPost, reply = false, onReact, onDelete, onReply }: {
-    c: CommentDTO; canPost: boolean; reply?: boolean;
-    onReact: (id: string, type: string) => void; onDelete: (id: string) => void; onReply: (id: string, name: string) => void;
-}) {
+function CommentRow({ c, canPost, reply = false, onReact, onDelete, onReply, onReport }: { c: CommentDTO; canPost: boolean; reply?: boolean } & Handlers) {
     const [picker, setPicker] = useState(false);
+    const [reporting, setReporting] = useState(false);
     const h = hue(c.author.name);
     const size = reply ? 'h-7 w-7 text-[10px]' : 'h-9 w-9 text-xs';
     return (
@@ -242,6 +255,7 @@ function CommentRow({ c, canPost, reply = false, onReact, onDelete, onReply }: {
                 <div className="flex items-baseline gap-2">
                     <span className={`truncate text-[13px] font-semibold ${c.author.isGuest ? 'text-gray-300' : 'text-white'}`}>{c.author.name}</span>
                     <span className="shrink-0 text-[11px] text-gray-500">{timeAgo(c.createdAt)}</span>
+                    {c.pending ? <span className="shrink-0 text-[11px] text-amber-400/80">Waiting for review · only you see this</span> : null}
                 </div>
                 <p className="mt-0.5 whitespace-pre-wrap break-words text-sm leading-snug text-gray-200">{c.content}</p>
 
@@ -265,6 +279,16 @@ function CommentRow({ c, canPost, reply = false, onReact, onDelete, onReply }: {
                     {canPost && !reply ? (
                         <button onClick={() => onReply(c.id, c.author.name)} className="rounded-full px-2 py-0.5 text-xs font-medium text-gray-500 hover:bg-gray-800/60 hover:text-teal-300">Reply</button>
                     ) : null}
+                    {canPost && !c.canDelete ? (
+                        <span className="relative">
+                            <button onClick={() => setReporting((v) => !v)} className="rounded-full p-1 text-gray-600 opacity-0 transition-opacity hover:text-amber-400 group-hover:opacity-100 focus:opacity-100" aria-label="Report"><Flag className="h-3.5 w-3.5" /></button>
+                            {reporting ? (
+                                <span className="absolute bottom-full left-0 z-10 mb-1 flex gap-1 rounded-lg border border-gray-800 bg-gray-950 p-1 shadow-xl">
+                                    {REPORT_REASONS.map((r) => <button key={r.id} onClick={() => { onReport(c.id, r.id); setReporting(false); }} className="whitespace-nowrap rounded-md px-2 py-1 text-xs text-gray-300 hover:bg-gray-800">{r.label}</button>)}
+                                </span>
+                            ) : null}
+                        </span>
+                    ) : null}
                     {c.canDelete ? (
                         <button onClick={() => onDelete(c.id)} className="rounded-full p-1 text-gray-600 opacity-0 transition-opacity hover:text-red-400 group-hover:opacity-100" aria-label="Delete"><Trash2 className="h-3.5 w-3.5" /></button>
                     ) : null}
@@ -274,8 +298,8 @@ function CommentRow({ c, canPost, reply = false, onReact, onDelete, onReply }: {
     );
 }
 
-function ChatInput({ canPost, isMember, submitting, error, replyTo, onCancelReply, onSend }: {
-    canPost: boolean; isMember: boolean; submitting: boolean;
+function ChatInput({ canPost, isMember, submitting, error, notice, replyTo, onCancelReply, onSend }: {
+    canPost: boolean; isMember: boolean; submitting: boolean; notice?: string;
     /** Server refusal (rate limit, link, …) for the last send. */
     error?: string;
     replyTo: { id: string; name: string } | null; onCancelReply: () => void; onSend: (text: string) => void;
@@ -285,7 +309,7 @@ function ChatInput({ canPost, isMember, submitting, error, replyTo, onCancelRepl
     const submit = () => { const v = value.trim(); if (!v || submitting || !canPost) return; onSend(v); setValue(''); };
     return (
         <div className="border-t border-gray-800 bg-gray-950/60 px-3 py-2">
-            {error ? <p role="alert" className="mb-1.5 text-[11px] text-red-400">{error}</p> : null}
+            {error ? <p role="alert" className="mb-1.5 text-[11px] text-red-400">{error}</p> : notice ? <p role="status" className="mb-1.5 text-[11px] text-gray-400">{notice}</p> : null}
             {replyTo ? (
                 <div className="mb-1.5 flex items-center gap-2 text-[11px] text-gray-400">
                     <CornerDownRight className="h-3 w-3" /> Replying to <span className="font-medium text-gray-300">{replyTo.name}</span>

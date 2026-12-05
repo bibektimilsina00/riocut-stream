@@ -9,7 +9,10 @@
     "./watchlist": "./src/watchlist.service.ts",
     "./continue-watching": "./src/continueWatching.service.ts",
     "./watch-room": "./src/watchRoom.service.ts",
-    "./notifications": "./src/notification.service.ts"
+    "./notifications": "./src/notification.service.ts",
+    "./html": "./src/html.ts",
+    "./announcements": "./src/announcements.ts",
+    "./takedown": "./src/takedown.ts"
   },
   "scripts": {
     "lint": "echo 'no lint'",
@@ -18,13 +21,15 @@
   },
   "dependencies": {
     "@riocut/db": "workspace:*",
-    "obscenity": "^0.4.1"
+    "obscenity": "^0.4.1",
+    "sanitize-html": "^2"
   },
   "peerDependencies": {
     "next": "^15"
   },
   "devDependencies": {
     "@riocut/config": "workspace:*",
+    "@types/sanitize-html": "^2.16.2",
     "next": "15.5.11",
     "typescript": "^5",
     "vitest": "^2.1.0"

@@ -4,7 +4,8 @@ import CategoryTile from '@/components/CategoryTile';
 import ChannelGrid from '@/components/ChannelGrid';
 import { Tv } from 'lucide-react';
 
-export const revalidate = 86400;
+// 5 min: admin pin/hide changes (Admin → TV channels) show up quickly; channel data itself is cached in memory.
+export const revalidate = 300;
 
 export default async function Home() {
     const [categories, channels] = await Promise.all([getCategories(), getChannels()]);

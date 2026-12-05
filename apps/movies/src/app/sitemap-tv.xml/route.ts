@@ -1,4 +1,11 @@
-import { getTrending, getPopular, getTopRated, tmdbApi } from '@/lib/tmdb'
+import { tmdbServer } from '@/lib/tmdb-server'
+
+// TMDB lists, straight from TMDB and cached for 12 hours (crawlers hit sitemaps often).
+const list = <T,>(path: string, page = 1) =>
+    tmdbServer<{ results: T[] }>(path, { page }, 43200).then((r) => r.results)
+const getTrending = (type: 'movie' | 'tv', window: 'day' | 'week') => list(`trending/${type}/${window}`)
+const getPopular = (type: 'movie' | 'tv', page: number) => tmdbServer<{ results: unknown[] }>(`${type}/popular`, { page }, 43200)
+const getTopRated = (type: 'movie' | 'tv', page: number) => tmdbServer<{ results: unknown[] }>(`${type}/top_rated`, { page }, 43200)
 import { BaseTVShow } from '@/lib/api/tmdb'
 import { siteConfig } from '@/lib/seo'
 
@@ -17,13 +24,11 @@ function escapeXml(unsafe: string): string {
 
 // Helper functions for additional TV show data
 async function getOnTheAir(page: number = 1) {
-    const response = await tmdbApi.get('/tv/on_the_air', { params: { page } });
-    return response.data.results;
+    return list('tv/on_the_air', page);
 }
 
 async function getAiringToday(page: number = 1) {
-    const response = await tmdbApi.get('/tv/airing_today', { params: { page } });
-    return response.data.results;
+    return list('tv/airing_today', page);
 }
 
 export async function GET() {

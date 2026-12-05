@@ -7,6 +7,7 @@ import SessionProvider from "@riocut/auth/components/SessionProvider";
 import { QueryProvider } from "@riocut/realtime/client/QueryProvider";
 import Navigation from "@/components/Navigation";
 import Footer from "@/components/Footer";
+import AnnouncementBanner from '@riocut/ui/components/AnnouncementBanner';
 
 export const metadata: Metadata = {
     title: {
@@ -45,7 +46,8 @@ export default function RootLayout({
                     </QueryProvider>
                 </SessionProvider>
               <Analytics />
-            </body>
+              <AnnouncementBanner />
+      </body>
         </html>
     );
 }

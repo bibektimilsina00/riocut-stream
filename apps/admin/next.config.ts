@@ -2,6 +2,8 @@ import type { NextConfig } from "next";
 import path from "path";
 
 const nextConfig: NextConfig = {
+    // Lets a production build run next to `next dev` (NEXT_DIST_DIR=.next-prod).
+    distDir: process.env.NEXT_DIST_DIR || '.next',
     outputFileTracingRoot: path.join(__dirname, '..', '..'),
     outputFileTracingIncludes: {
         '/**/*': [

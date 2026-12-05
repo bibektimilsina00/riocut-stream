@@ -1,57 +1,36 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireAdminAuth } from '@/lib/admin-auth';
 import { prisma } from '@riocut/db';
+import { requireAdminAuth } from '@/lib/admin-auth';
+import { audit } from '@/lib/audit';
+import { parseSportsProvider } from '@/lib/sports-providers';
 
-// PATCH /api/admin/sports-providers/:id
-export async function PATCH(
-    request: NextRequest,
-    { params }: { params: Promise<{ id: string }> }
-) {
-    const { error } = await requireAdminAuth();
+type Ctx = { params: Promise<{ id: string }> };
+
+export async function PATCH(req: NextRequest, { params }: Ctx) {
+    const { error, session } = await requireAdminAuth();
     if (error) return error;
-
+    const { id } = await params;
+    const r = parseSportsProvider(await req.json().catch(() => ({})), true);
+    if (r.error) return NextResponse.json({ error: r.error }, { status: 400 });
     try {
-        const { id } = await params;
-        const body = await request.json();
-
-        const existing = await prisma.sportsProviderConfig.findUnique({ where: { id } });
-        if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-
-        const updated = await prisma.sportsProviderConfig.update({
-            where: { id },
-            data: {
-                ...(body.name && { name: body.name }),
-                ...(body.kind && { kind: body.kind }),
-                ...(body.baseUrl !== undefined && { baseUrl: body.baseUrl || null }),
-                ...(body.apiKey !== undefined && { apiKey: body.apiKey || null }),
-                ...(typeof body.isEnabled === 'boolean' && { isEnabled: body.isEnabled }),
-                ...(typeof body.sortOrder === 'number' && { sortOrder: body.sortOrder }),
-            },
-        });
-        return NextResponse.json({ provider: { ...updated, apiKey: null, hasApiKey: !!updated.apiKey } });
-    } catch (e: any) {
-        if (e?.code === 'P2002') {
-            return NextResponse.json({ error: 'A provider with that name already exists' }, { status: 409 });
-        }
-        console.error('Error updating sports provider:', e);
-        return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+        const p = await prisma.sportsProviderConfig.update({ where: { id }, data: r.data! });
+        const what = Object.keys(r.data!).length === 1 && 'isEnabled' in r.data! ? (p.isEnabled ? 'Enabled' : 'Disabled') : 'Edited';
+        await audit(session, `sports.provider.${what.toLowerCase()}`, { type: 'sportsProvider', id }, `${what} sports provider ${p.name}`);
+        return NextResponse.json({ provider: p });
+    } catch (e) {
+        const code = (e as { code?: string }).code;
+        if (code === 'P2002') return NextResponse.json({ error: 'A provider with that name already exists' }, { status: 409 });
+        if (code === 'P2025') return NextResponse.json({ error: 'Not found' }, { status: 404 });
+        throw e;
     }
 }
 
-// DELETE /api/admin/sports-providers/:id
-export async function DELETE(
-    _request: NextRequest,
-    { params }: { params: Promise<{ id: string }> }
-) {
-    const { error } = await requireAdminAuth();
+export async function DELETE(_req: NextRequest, { params }: Ctx) {
+    const { error, session } = await requireAdminAuth();
     if (error) return error;
-
-    try {
-        const { id } = await params;
-        await prisma.sportsProviderConfig.delete({ where: { id } });
-        return NextResponse.json({ ok: true });
-    } catch (e) {
-        console.error('Error deleting sports provider:', e);
-        return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
-    }
+    const { id } = await params;
+    const p = await prisma.sportsProviderConfig.delete({ where: { id } }).catch(() => null);
+    if (!p) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    await audit(session, 'sports.provider.delete', { type: 'sportsProvider', id }, `Deleted sports provider ${p.name}`);
+    return NextResponse.json({ ok: true });
 }

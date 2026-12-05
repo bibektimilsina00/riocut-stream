@@ -1,6 +1,8 @@
 import { getChannels } from '@riocut/services';
 import ChannelGrid from '@/components/ChannelGrid';
 
+export const revalidate = 300; // pick up admin pin/hide changes
+
 export default async function CategoryPage({ params }: { params: Promise<{ id: string }> }) {
     const { id } = await params;
     const cat = decodeURIComponent(id);

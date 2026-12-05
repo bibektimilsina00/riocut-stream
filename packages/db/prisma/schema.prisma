@@ -15,7 +15,7 @@ datasource db {
 model AppSetting {
   key       String   @id
   value     String
-  updatedBy String?  // userId of admin who last touched it (audit)
+  updatedBy String? // userId of admin who last touched it (audit)
   updatedAt DateTime @updatedAt
   createdAt DateTime @default(now())
 }
@@ -232,6 +232,9 @@ model SystemNotification {
   title     String
   message   String
   type      String // 'info', 'warning', 'error', 'maintenance'
+  link      String? // optional "Learn more" URL shown on the banner
+  apps      String[]  @default([]) // which sites show it: movies|sports|tv|blog; empty = all
+  startsAt  DateTime? // hidden before this time (scheduled announcements)
   creatorId String
   isActive  Boolean   @default(true)
   expiresAt DateTime?
@@ -264,14 +267,14 @@ model VideoProvider {
   supportsTmdb Boolean @default(true)
 
   // Provider-specific features
-  hasMultiQuality Boolean @default(true)
-  hasSubtitles    Boolean @default(true)
+  hasMultiQuality Boolean  @default(true)
+  hasSubtitles    Boolean  @default(true)
   // ISO 639-1 audio languages this server is known for; empty = unknown/multi-language
   languages       String[] @default([])
   // URL query param this server documents for default subtitle language (e.g. "ds_lang"); null = none
   subtitleParam   String?
-  hasAutoplay     Boolean @default(false)
-  requiresAuth    Boolean @default(false)
+  hasAutoplay     Boolean  @default(false)
+  requiresAuth    Boolean  @default(false)
 
   // Metadata
   description String?
@@ -280,11 +283,11 @@ model VideoProvider {
 
   // Health monitoring
   lastChecked      DateTime?
-  lastResponseTime Int?      // Response time in milliseconds
-  lastStatus       String?   // 'healthy', 'degraded', 'offline'
+  lastResponseTime Int? // Response time in milliseconds
+  lastStatus       String? // 'healthy', 'degraded', 'offline'
 
   // Ad reporting
-  adReports        Int       @default(0) // Count of reported ads
+  adReports Int @default(0) // Count of reported ads
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -300,7 +303,7 @@ model VideoProvider {
 
 model SportsProviderConfig {
   id        String  @id @default(cuid())
-  kind      String  // 'sportsrc' | 'streamed' | 'esportex' | 'dlhd'
+  kind      String // 'sportsrc' | 'streamed' | 'esportex' | 'dlhd'
   name      String  @unique // Display name / logical id ("sportsrc", "streamed.pk", ...)
   baseUrl   String? // Optional host override; adapter uses its default when null
   apiKey    String? // For key-protected upstreams (dlhd). Never send to client.
@@ -366,16 +369,7 @@ model BlogPost {
   keywords           String[]
   ogImage            String?
   canonicalUrl       String?
-  schemaMarkup       String?
-  customCss          String?
-  customJs           String?
-  priority           String    @default("normal")
-  isSponsored        Boolean   @default(false)
-  sponsorInfo        String?
-  socialMediaPreview Json?
   robotsMeta         String    @default("index,follow")
-  twitterCardType    String    @default("summary_large_image")
-  articleType        String    @default("BlogPosting")
   mediaId            Int?
   mediaType          String?
   mediaTitle         String?
@@ -430,6 +424,7 @@ model BlogComment {
   content   String
   parentId  String?
   isEdited  Boolean  @default(false)
+  status    String   @default("visible") // visible | pending (held for review)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -473,6 +468,7 @@ model MatchComment {
   content    String
   parentId   String?
   isEdited   Boolean  @default(false)
+  status     String   @default("visible") // visible | pending (held for review)
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
@@ -563,4 +559,100 @@ model AnalyticsEvent {
   @@index([type, name, createdAt])
   @@index([sessionId])
   @@index([visitorId, createdAt])
+  @@index([userId, createdAt])
+}
+
+// ---------- Admin panel ----------
+
+/// Who did what in the admin. Written by every admin mutation (lib/audit.ts in the admin app).
+model AdminAuditLog {
+  id         String   @id @default(cuid())
+  createdAt  DateTime @default(now())
+  actorId    String?
+  actorEmail String
+  action     String // dotted verb, e.g. 'user.ban', 'provider.update', 'post.publish'
+  targetType String // 'user' | 'provider' | 'post' | 'room' | 'setting' | ...
+  targetId   String?
+  summary    String // human-readable line shown in the log
+  meta       Json?
+
+  @@index([createdAt])
+  @@index([targetType, targetId])
+  @@index([actorId, createdAt])
+}
+
+/// Operator overrides for IPTV channels (the channel list itself comes from iptv-org).
+model TvChannelOverride {
+  channelId String   @id // iptv-org channel id
+  hidden    Boolean  @default(false)
+  pinned    Boolean  @default(false)
+  sortOrder Int? // lower first among pinned channels
+  note      String?
+  updatedBy String?
+  updatedAt DateTime @updatedAt
+
+  @@index([hidden])
+  @@index([pinned])
+}
+
+/// Inbox items the admin has dealt with. An item comes back if new reports arrive after `dismissedAt`.
+model InboxDismissal {
+  key         String   @id // e.g. 'vp:<providerSlug>', 'ss:<sourceKey>', 'lang:<type>:<tmdbId>:<lang>'
+  dismissedAt DateTime @default(now())
+  dismissedBy String?
+  note        String?
+}
+
+// ---------- Admin operations ----------
+
+/** A viewer flagged a comment. Polymorphic (match | blog), so no FK: rows are removed with the comment. */
+model CommentReport {
+  id          String   @id @default(cuid())
+  type        String // match | blog
+  commentId   String
+  reporterKey String // userId, or "guest:<uuid>"
+  reason      String // spam | abuse | spoiler | other
+  createdAt   DateTime @default(now())
+
+  @@unique([type, commentId, reporterKey])
+  @@index([type, commentId])
+  @@index([createdAt])
+}
+
+/** A title or match hidden from the sites (copyright notice etc.). */
+model Takedown {
+  id        String   @id @default(cuid())
+  kind      String // movie | tv | match
+  ref       String // TMDB id, or matchKey "<category>:<id>"
+  title     String
+  reason    String
+  note      String?
+  createdBy String?
+  createdAt DateTime @default(now())
+
+  @@unique([kind, ref])
+}
+
+/** One automatic health probe of a movie server (vp:<slug>) or sports provider (sp:<name>). */
+model HealthCheck {
+  id         String   @id @default(cuid())
+  target     String
+  status     String // healthy | degraded | offline
+  ms         Int
+  httpStatus Int      @default(0)
+  createdAt  DateTime @default(now())
+
+  @@index([target, createdAt])
+  @@index([createdAt])
+}
+
+/** A note pinned to a moment on the analytics charts. */
+model Annotation {
+  id        String   @id @default(cuid())
+  at        DateTime
+  text      String
+  createdBy String?
+  createdAt DateTime @default(now())
+
+  @@index([at])
 }

@@ -1,39 +1,38 @@
 import { NextRequest, NextResponse } from 'next/server';
+import type { Prisma } from '@prisma/client';
+import { prisma } from '@riocut/db';
 import { requireAdminAuth } from '@/lib/admin-auth';
 
-export async function GET(request: NextRequest) {
+/** GET ?status=live|closed|all&search=&page= */
+export async function GET(req: NextRequest) {
     const { error } = await requireAdminAuth();
     if (error) return error;
-
-    try {
-        // Mock data for rooms
-        const rooms = [
-            {
-                id: '1',
-                roomCode: 'MOVIE-123',
-                mediaTitle: 'Inception',
-                creatorName: 'John Doe',
-                participantCount: 3,
-                createdAt: new Date(Date.now() - 10 * 60000).toISOString(),
-                isActive: true,
+    const q = req.nextUrl.searchParams;
+    const status = q.get('status') ?? 'live';
+    const search = (q.get('search') ?? '').trim().slice(0, 100);
+    const page = Math.max(1, Number(q.get('page')) || 1);
+    const where: Prisma.WatchRoomWhereInput = {
+        ...(status === 'live' && { isActive: true }),
+        ...(status === 'closed' && { isActive: false }),
+        ...(search && { OR: [{ roomCode: { contains: search, mode: 'insensitive' } }, { mediaTitle: { contains: search, mode: 'insensitive' } }, { creator: { email: { contains: search, mode: 'insensitive' } } }] }),
+    };
+    const [rooms, total, live, today] = await Promise.all([
+        prisma.watchRoom.findMany({
+            where, orderBy: { lastActiveAt: 'desc' }, skip: (page - 1) * 25, take: 25,
+            select: {
+                id: true, roomCode: true, mediaTitle: true, mediaType: true, posterPath: true, season: true, episode: true, sport: true,
+                isActive: true, createdAt: true, lastActiveAt: true,
+                creator: { select: { id: true, name: true, email: true } },
+                _count: { select: { messages: true, participants: true } },
+                participants: { where: { leftAt: null }, select: { id: true } },
             },
-            {
-                id: '2',
-                roomCode: 'SHOW-456',
-                mediaTitle: 'Breaking Bad - S01E01',
-                creatorName: 'Jane Smith',
-                participantCount: 2,
-                createdAt: new Date(Date.now() - 30 * 60000).toISOString(),
-                isActive: true,
-            },
-        ];
-
-        return NextResponse.json({
-            rooms,
-            total: rooms.length,
-        });
-    } catch (error) {
-        console.error('Error fetching rooms:', error);
-        return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
-    }
+        }),
+        prisma.watchRoom.count({ where }),
+        prisma.watchRoom.count({ where: { isActive: true } }),
+        prisma.watchRoom.count({ where: { createdAt: { gte: new Date(Date.now() - 864e5) } } }),
+    ]);
+    return NextResponse.json({
+        rooms: rooms.map(({ participants, ...r }) => ({ ...r, here: participants.length })),
+        total, page, pages: Math.max(1, Math.ceil(total / 25)), live, today,
+    });
 }

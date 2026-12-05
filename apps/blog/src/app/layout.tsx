@@ -5,6 +5,7 @@ import './globals.css'
 import SessionProvider from '@riocut/auth/components/SessionProvider'
 import { QueryProvider as ReactQueryProvider } from '@riocut/realtime/client/QueryProvider'
 import { siteConfig, seoKeywords } from '@/lib/seo'
+import AnnouncementBanner from '@riocut/ui/components/AnnouncementBanner';
 
 const inter = Inter({ subsets: ['latin'], display: 'swap' })
 
@@ -186,7 +187,8 @@ export default function RootLayout({
                     }}
                 />
               <Analytics />
-            </body>
+              <AnnouncementBanner />
+      </body>
         </html>
     )
 }

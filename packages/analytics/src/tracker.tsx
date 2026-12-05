@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react';
 import { usePathname } from 'next/navigation';
+import { useReportWebVitals } from 'next/web-vitals';
 
 /**
  * First-party analytics tracker. Mount once per app: `<Analytics />` in the root layout.
@@ -78,8 +79,32 @@ function flush() {
     current = null;
 }
 
+// ponytail: Web Vitals from 1 in 4 sessions keeps rows down (~5 per sampled pageview) while p75s stay
+// stable; raise it if a low-traffic page needs more samples.
+const VITALS_SAMPLE = 0.25;
+const sampled = () => {
+    const { sid } = ids();
+    let h = 0;
+    for (const c of sid) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+    return h % 1000 < VITALS_SAMPLE * 1000; // whole sessions in or out, so a visit's metrics stay together
+};
+
+// Module-level so the hook gets a stable callback (a new one per render would re-subscribe).
+// Real-visitor speed: LCP, INP, CLS, FCP, TTFB as `web_vital` events (ms; CLS is a unitless score).
+const reportVital: Parameters<typeof useReportWebVitals>[0] = (m) => {
+    if (m.name === 'FID' || !sampled()) return; // FID is retired (INP replaced it)
+    trackEvent('web_vital', {
+        metric: m.name,
+        value: Math.round(m.name === 'CLS' ? m.value * 1000 : m.value) / (m.name === 'CLS' ? 1000 : 1),
+        rating: m.rating,
+        nav: m.navigationType,
+    });
+};
+
 export function Analytics() {
     const pathname = usePathname();
+
+    useReportWebVitals(reportVital);
 
     useEffect(() => {
         flush();

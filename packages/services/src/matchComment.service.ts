@@ -1,4 +1,5 @@
 import { prisma } from '@riocut/db';
+import { screenComment } from './moderation.service';
 
 /** Allowed reaction types. Anything else is rejected. */
 export const REACTION_TYPES = ['like', 'love', 'laugh', 'wow', 'sad', 'fire'] as const;
@@ -35,6 +36,8 @@ export interface CommentDTO {
     reactions: CommentReactionDTO[];
     replies: CommentDTO[];
     canDelete: boolean;
+    /** Held for review: only its author sees it. */
+    pending?: boolean;
 }
 
 interface RawReaction {
@@ -50,6 +53,7 @@ interface RawComment {
     authorKey: string;
     authorName: string;
     isGuest: boolean;
+    status?: string;
     reactions: RawReaction[];
     replies?: RawComment[];
 }
@@ -78,32 +82,36 @@ function toDTO(c: RawComment, viewerKey?: string, isAdmin = false): CommentDTO {
         reactions: aggregateReactions(c.reactions, viewerKey),
         replies: (c.replies ?? []).map((r) => toDTO(r, viewerKey, isAdmin)),
         canDelete: !!viewerKey && (c.authorKey === viewerKey || isAdmin),
+        ...(c.status === 'pending' && { pending: true }),
     };
 }
 
 /** List threaded comments (newest top-level first, replies oldest first). */
 export async function listMatchComments(matchKey: string, viewerKey?: string, isAdmin = false): Promise<CommentDTO[]> {
+    // Held comments are visible only to their author.
+    const seen = viewerKey ? { OR: [{ status: 'visible' }, { authorKey: viewerKey }] } : { status: 'visible' };
     const comments = await prisma.matchComment.findMany({
-        where: { matchKey, parentId: null },
+        where: { matchKey, parentId: null, ...seen },
         orderBy: { createdAt: 'desc' },
         take: 200,
         include: {
             reactions: reactionSelect,
-            replies: { orderBy: { createdAt: 'asc' }, include: { reactions: reactionSelect } },
+            replies: { where: seen, orderBy: { createdAt: 'asc' }, include: { reactions: reactionSelect } },
         },
     });
     return (comments as unknown as RawComment[]).map((c) => toDTO(c, viewerKey, isAdmin));
 }
 
-async function loadThread(id: string): Promise<CommentDTO> {
+async function loadThread(id: string, viewerKey: string): Promise<CommentDTO> {
+    const seen = { OR: [{ status: 'visible' }, { authorKey: viewerKey }] };
     const c = await prisma.matchComment.findUniqueOrThrow({
         where: { id },
         include: {
             reactions: reactionSelect,
-            replies: { orderBy: { createdAt: 'asc' }, include: { reactions: reactionSelect } },
+            replies: { where: seen, orderBy: { createdAt: 'asc' }, include: { reactions: reactionSelect } },
         },
     });
-    return toDTO(c as unknown as RawComment);
+    return toDTO(c as unknown as RawComment, viewerKey);
 }
 
 function cleanName(name: string): string {
@@ -128,8 +136,10 @@ export async function createMatchComment(
         parentId = parent.parentId ?? parent.id; // attach nested replies to the top-level parent
     }
 
+    const status = await screenComment(content, author, async () => !!(await prisma.matchComment.findFirst({ where: { authorKey: author.authorKey, status: 'visible' }, select: { id: true } })));
     const created = await prisma.matchComment.create({
         data: {
+            status,
             matchKey: input.matchKey,
             authorKey: author.authorKey,
             authorName: author.isGuest ? cleanName(author.authorName) : author.authorName,
@@ -141,7 +151,7 @@ export async function createMatchComment(
         select: { id: true },
     });
     // Return the top-level thread root so the client can slot the reply in.
-    return loadThread(parentId ?? created.id);
+    return loadThread(parentId ?? created.id, author.authorKey);
 }
 
 export async function deleteMatchComment(viewerKey: string, commentId: string, isAdmin = false): Promise<{ matchKey: string }> {

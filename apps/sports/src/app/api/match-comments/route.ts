@@ -65,8 +65,10 @@ export async function POST(req: NextRequest) {
 
     try {
         const comment = await createMatchComment(author, { matchKey: body.matchKey, content: mod.text, parentId: body.parentId ?? null });
-        emitComment(body.matchKey, 'comment:new', comment);
-        return NextResponse.json({ comment }, { status: 201 });
+        // Held for review: only the author sees it, so don't broadcast it.
+        const held = !!comment.pending || comment.replies.some((r) => r.pending);
+        if (!held) emitComment(body.matchKey, 'comment:new', comment);
+        return NextResponse.json({ comment, held }, { status: 201 });
     } catch (err) {
         return NextResponse.json({ error: err instanceof Error ? err.message : 'Failed' }, { status: 400 });
     }

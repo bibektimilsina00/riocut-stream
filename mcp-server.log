@@ -430,3 +430,208 @@ java.lang.IllegalArgumentException: Service account key not found: /Users/bibekt
 	at io.devexpert.mcp.PlayStoreMcpServer.initialize(PlayStoreMcpServer.kt:71)
 	at io.devexpert.MainKt.main(main.kt:15)
 	at io.devexpert.MainKt.main(main.kt)
+2026-11-02 18:00:21.321 [main] INFO  Main - Starting Play Store MCP Server...
+2026-11-02 18:00:21.451 [main] DEBUG i.m.kotlin.sdk.server.Server - Initializing MCP server with capabilities: ServerCapabilities(experimental={}, sampling={}, logging={}, prompts=Prompts(listChanged=true), resources=null, tools=Tools(listChanged=true))
+2026-11-02 18:00:21.459 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - Setting up Play Store MCP Server capabilities:
+2026-11-02 18:00:21.460 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - - Tools: ListChanged=true
+2026-11-02 18:00:21.460 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - - Prompts: ListChanged=true
+2026-11-02 18:00:21.460 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - - Logging: Enabled=true
+2026-11-02 18:00:21.460 [main] DEBUG io.devexpert.mcp.PlayStoreMcpServer - Setting up MCP tools...
+2026-11-02 18:00:21.460 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - Initializing Play Store Service...
+2026-11-02 18:00:21.461 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - Play Store Configuration:
+2026-11-02 18:00:21.461 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - - Service Account Key Path: /Users/bibektimilsina/.config/mcp-keys/play-service-account.json
+2026-11-02 18:00:21.462 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - - Application Name: Play Store MCP Server
+2026-11-02 18:00:21.462 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - - Default Track: internal
+2026-11-02 18:00:21.462 [main] ERROR Main - Failed to start Play Store MCP Server
+java.lang.IllegalArgumentException: Service account key not found: /Users/bibektimilsina/.config/mcp-keys/play-service-account.json
+	at io.devexpert.playstore.PlayStoreService.initializeClient(PlayStoreService.kt:30)
+	at io.devexpert.playstore.PlayStoreService.<init>(PlayStoreService.kt:16)
+	at io.devexpert.mcp.PlayStoreMcpServer.initializePlayStoreService(PlayStoreMcpServer.kt:62)
+	at io.devexpert.mcp.PlayStoreMcpServer.playStoreService_delegate$lambda$0(PlayStoreMcpServer.kt:39)
+	at kotlin.SynchronizedLazyImpl.getValue(LazyJVM.kt:86)
+	at io.devexpert.mcp.PlayStoreMcpServer.getPlayStoreService(PlayStoreMcpServer.kt:38)
+	at io.devexpert.mcp.PlayStoreMcpServer.setupTools(PlayStoreMcpServer.kt:78)
+	at io.devexpert.mcp.PlayStoreMcpServer.initialize(PlayStoreMcpServer.kt:71)
+	at io.devexpert.MainKt.main(main.kt:15)
+	at io.devexpert.MainKt.main(main.kt)
+2026-11-02 18:00:21.616 [main] INFO  Main - Starting Play Store MCP Server...
+2026-11-02 18:00:21.710 [main] DEBUG i.m.kotlin.sdk.server.Server - Initializing MCP server with capabilities: ServerCapabilities(experimental={}, sampling={}, logging={}, prompts=Prompts(listChanged=true), resources=null, tools=Tools(listChanged=true))
+2026-11-02 18:00:21.717 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - Setting up Play Store MCP Server capabilities:
+2026-11-02 18:00:21.717 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - - Tools: ListChanged=true
+2026-11-02 18:00:21.717 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - - Prompts: ListChanged=true
+2026-11-02 18:00:21.718 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - - Logging: Enabled=true
+2026-11-02 18:00:21.718 [main] DEBUG io.devexpert.mcp.PlayStoreMcpServer - Setting up MCP tools...
+2026-11-02 18:00:21.718 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - Initializing Play Store Service...
+2026-11-02 18:00:21.718 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - Play Store Configuration:
+2026-11-02 18:00:21.718 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - - Service Account Key Path: /Users/bibektimilsina/.config/mcp-keys/play-service-account.json
+2026-11-02 18:00:21.718 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - - Application Name: Play Store MCP Server
+2026-11-02 18:00:21.719 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - - Default Track: internal
+2026-11-02 18:00:21.719 [main] ERROR Main - Failed to start Play Store MCP Server
+java.lang.IllegalArgumentException: Service account key not found: /Users/bibektimilsina/.config/mcp-keys/play-service-account.json
+	at io.devexpert.playstore.PlayStoreService.initializeClient(PlayStoreService.kt:30)
+	at io.devexpert.playstore.PlayStoreService.<init>(PlayStoreService.kt:16)
+	at io.devexpert.mcp.PlayStoreMcpServer.initializePlayStoreService(PlayStoreMcpServer.kt:62)
+	at io.devexpert.mcp.PlayStoreMcpServer.playStoreService_delegate$lambda$0(PlayStoreMcpServer.kt:39)
+	at kotlin.SynchronizedLazyImpl.getValue(LazyJVM.kt:86)
+	at io.devexpert.mcp.PlayStoreMcpServer.getPlayStoreService(PlayStoreMcpServer.kt:38)
+	at io.devexpert.mcp.PlayStoreMcpServer.setupTools(PlayStoreMcpServer.kt:78)
+	at io.devexpert.mcp.PlayStoreMcpServer.initialize(PlayStoreMcpServer.kt:71)
+	at io.devexpert.MainKt.main(main.kt:15)
+	at io.devexpert.MainKt.main(main.kt)
+2026-11-02 18:00:40.542 [main] INFO  Main - Starting Play Store MCP Server...
+2026-11-02 18:00:40.624 [main] DEBUG i.m.kotlin.sdk.server.Server - Initializing MCP server with capabilities: ServerCapabilities(experimental={}, sampling={}, logging={}, prompts=Prompts(listChanged=true), resources=null, tools=Tools(listChanged=true))
+2026-11-02 18:00:40.630 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - Setting up Play Store MCP Server capabilities:
+2026-11-02 18:00:40.630 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - - Tools: ListChanged=true
+2026-11-02 18:00:40.630 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - - Prompts: ListChanged=true
+2026-11-02 18:00:40.630 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - - Logging: Enabled=true
+2026-11-02 18:00:40.630 [main] DEBUG io.devexpert.mcp.PlayStoreMcpServer - Setting up MCP tools...
+2026-11-02 18:00:40.631 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - Initializing Play Store Service...
+2026-11-02 18:00:40.631 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - Play Store Configuration:
+2026-11-02 18:00:40.631 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - - Service Account Key Path: /Users/bibektimilsina/.config/mcp-keys/play-service-account.json
+2026-11-02 18:00:40.631 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - - Application Name: Play Store MCP Server
+2026-11-02 18:00:40.632 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - - Default Track: internal
+2026-11-02 18:00:40.632 [main] ERROR Main - Failed to start Play Store MCP Server
+java.lang.IllegalArgumentException: Service account key not found: /Users/bibektimilsina/.config/mcp-keys/play-service-account.json
+	at io.devexpert.playstore.PlayStoreService.initializeClient(PlayStoreService.kt:30)
+	at io.devexpert.playstore.PlayStoreService.<init>(PlayStoreService.kt:16)
+	at io.devexpert.mcp.PlayStoreMcpServer.initializePlayStoreService(PlayStoreMcpServer.kt:62)
+	at io.devexpert.mcp.PlayStoreMcpServer.playStoreService_delegate$lambda$0(PlayStoreMcpServer.kt:39)
+	at kotlin.SynchronizedLazyImpl.getValue(LazyJVM.kt:86)
+	at io.devexpert.mcp.PlayStoreMcpServer.getPlayStoreService(PlayStoreMcpServer.kt:38)
+	at io.devexpert.mcp.PlayStoreMcpServer.setupTools(PlayStoreMcpServer.kt:78)
+	at io.devexpert.mcp.PlayStoreMcpServer.initialize(PlayStoreMcpServer.kt:71)
+	at io.devexpert.MainKt.main(main.kt:15)
+	at io.devexpert.MainKt.main(main.kt)
+2026-11-02 18:00:40.775 [main] INFO  Main - Starting Play Store MCP Server...
+2026-11-02 18:00:40.869 [main] DEBUG i.m.kotlin.sdk.server.Server - Initializing MCP server with capabilities: ServerCapabilities(experimental={}, sampling={}, logging={}, prompts=Prompts(listChanged=true), resources=null, tools=Tools(listChanged=true))
+2026-11-02 18:00:40.876 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - Setting up Play Store MCP Server capabilities:
+2026-11-02 18:00:40.876 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - - Tools: ListChanged=true
+2026-11-02 18:00:40.876 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - - Prompts: ListChanged=true
+2026-11-02 18:00:40.877 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - - Logging: Enabled=true
+2026-11-02 18:00:40.877 [main] DEBUG io.devexpert.mcp.PlayStoreMcpServer - Setting up MCP tools...
+2026-11-02 18:00:40.877 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - Initializing Play Store Service...
+2026-11-02 18:00:40.877 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - Play Store Configuration:
+2026-11-02 18:00:40.877 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - - Service Account Key Path: /Users/bibektimilsina/.config/mcp-keys/play-service-account.json
+2026-11-02 18:00:40.877 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - - Application Name: Play Store MCP Server
+2026-11-02 18:00:40.878 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - - Default Track: internal
+2026-11-02 18:00:40.878 [main] ERROR Main - Failed to start Play Store MCP Server
+java.lang.IllegalArgumentException: Service account key not found: /Users/bibektimilsina/.config/mcp-keys/play-service-account.json
+	at io.devexpert.playstore.PlayStoreService.initializeClient(PlayStoreService.kt:30)
+	at io.devexpert.playstore.PlayStoreService.<init>(PlayStoreService.kt:16)
+	at io.devexpert.mcp.PlayStoreMcpServer.initializePlayStoreService(PlayStoreMcpServer.kt:62)
+	at io.devexpert.mcp.PlayStoreMcpServer.playStoreService_delegate$lambda$0(PlayStoreMcpServer.kt:39)
+	at kotlin.SynchronizedLazyImpl.getValue(LazyJVM.kt:86)
+	at io.devexpert.mcp.PlayStoreMcpServer.getPlayStoreService(PlayStoreMcpServer.kt:38)
+	at io.devexpert.mcp.PlayStoreMcpServer.setupTools(PlayStoreMcpServer.kt:78)
+	at io.devexpert.mcp.PlayStoreMcpServer.initialize(PlayStoreMcpServer.kt:71)
+	at io.devexpert.MainKt.main(main.kt:15)
+	at io.devexpert.MainKt.main(main.kt)
+2026-11-23 03:30:31.508 [main] INFO  Main - Starting Play Store MCP Server...
+2026-11-23 03:30:31.728 [main] DEBUG i.m.kotlin.sdk.server.Server - Initializing MCP server with capabilities: ServerCapabilities(experimental={}, sampling={}, logging={}, prompts=Prompts(listChanged=true), resources=null, tools=Tools(listChanged=true))
+2026-11-23 03:30:31.746 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - Setting up Play Store MCP Server capabilities:
+2026-11-23 03:30:31.746 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - - Tools: ListChanged=true
+2026-11-23 03:30:31.747 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - - Prompts: ListChanged=true
+2026-11-23 03:30:31.747 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - - Logging: Enabled=true
+2026-11-23 03:30:31.747 [main] DEBUG io.devexpert.mcp.PlayStoreMcpServer - Setting up MCP tools...
+2026-11-23 03:30:31.748 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - Initializing Play Store Service...
+2026-11-23 03:30:31.750 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - Play Store Configuration:
+2026-11-23 03:30:31.750 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - - Service Account Key Path: /Users/bibektimilsina/.config/mcp-keys/play-service-account.json
+2026-11-23 03:30:31.750 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - - Application Name: Play Store MCP Server
+2026-11-23 03:30:31.750 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - - Default Track: internal
+2026-11-23 03:30:31.751 [main] ERROR Main - Failed to start Play Store MCP Server
+java.lang.IllegalArgumentException: Service account key not found: /Users/bibektimilsina/.config/mcp-keys/play-service-account.json
+	at io.devexpert.playstore.PlayStoreService.initializeClient(PlayStoreService.kt:30)
+	at io.devexpert.playstore.PlayStoreService.<init>(PlayStoreService.kt:16)
+	at io.devexpert.mcp.PlayStoreMcpServer.initializePlayStoreService(PlayStoreMcpServer.kt:62)
+	at io.devexpert.mcp.PlayStoreMcpServer.playStoreService_delegate$lambda$0(PlayStoreMcpServer.kt:39)
+	at kotlin.SynchronizedLazyImpl.getValue(LazyJVM.kt:86)
+	at io.devexpert.mcp.PlayStoreMcpServer.getPlayStoreService(PlayStoreMcpServer.kt:38)
+	at io.devexpert.mcp.PlayStoreMcpServer.setupTools(PlayStoreMcpServer.kt:78)
+	at io.devexpert.mcp.PlayStoreMcpServer.initialize(PlayStoreMcpServer.kt:71)
+	at io.devexpert.MainKt.main(main.kt:15)
+	at io.devexpert.MainKt.main(main.kt)
+2026-11-23 03:30:32.039 [main] INFO  Main - Starting Play Store MCP Server...
+2026-11-23 03:30:32.198 [main] DEBUG i.m.kotlin.sdk.server.Server - Initializing MCP server with capabilities: ServerCapabilities(experimental={}, sampling={}, logging={}, prompts=Prompts(listChanged=true), resources=null, tools=Tools(listChanged=true))
+2026-11-23 03:30:32.209 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - Setting up Play Store MCP Server capabilities:
+2026-11-23 03:30:32.209 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - - Tools: ListChanged=true
+2026-11-23 03:30:32.210 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - - Prompts: ListChanged=true
+2026-11-23 03:30:32.210 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - - Logging: Enabled=true
+2026-11-23 03:30:32.210 [main] DEBUG io.devexpert.mcp.PlayStoreMcpServer - Setting up MCP tools...
+2026-11-23 03:30:32.211 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - Initializing Play Store Service...
+2026-11-23 03:30:32.212 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - Play Store Configuration:
+2026-11-23 03:30:32.212 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - - Service Account Key Path: /Users/bibektimilsina/.config/mcp-keys/play-service-account.json
+2026-11-23 03:30:32.212 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - - Application Name: Play Store MCP Server
+2026-11-23 03:30:32.212 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - - Default Track: internal
+2026-11-23 03:30:32.213 [main] ERROR Main - Failed to start Play Store MCP Server
+java.lang.IllegalArgumentException: Service account key not found: /Users/bibektimilsina/.config/mcp-keys/play-service-account.json
+	at io.devexpert.playstore.PlayStoreService.initializeClient(PlayStoreService.kt:30)
+	at io.devexpert.playstore.PlayStoreService.<init>(PlayStoreService.kt:16)
+	at io.devexpert.mcp.PlayStoreMcpServer.initializePlayStoreService(PlayStoreMcpServer.kt:62)
+	at io.devexpert.mcp.PlayStoreMcpServer.playStoreService_delegate$lambda$0(PlayStoreMcpServer.kt:39)
+	at kotlin.SynchronizedLazyImpl.getValue(LazyJVM.kt:86)
+	at io.devexpert.mcp.PlayStoreMcpServer.getPlayStoreService(PlayStoreMcpServer.kt:38)
+	at io.devexpert.mcp.PlayStoreMcpServer.setupTools(PlayStoreMcpServer.kt:78)
+	at io.devexpert.mcp.PlayStoreMcpServer.initialize(PlayStoreMcpServer.kt:71)
+	at io.devexpert.MainKt.main(main.kt:15)
+	at io.devexpert.MainKt.main(main.kt)
+2026-12-04 23:22:59.389 [main] INFO  Main - Starting Play Store MCP Server...
+2026-12-04 23:22:59.701 [main] DEBUG i.m.kotlin.sdk.server.Server - Initializing MCP server with capabilities: ServerCapabilities(experimental={}, sampling={}, logging={}, prompts=Prompts(listChanged=true), resources=null, tools=Tools(listChanged=true))
+2026-12-04 23:22:59.725 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - Setting up Play Store MCP Server capabilities:
+2026-12-04 23:22:59.725 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - - Tools: ListChanged=true
+2026-12-04 23:22:59.725 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - - Prompts: ListChanged=true
+2026-12-04 23:22:59.726 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - - Logging: Enabled=true
+2026-12-04 23:22:59.726 [main] DEBUG io.devexpert.mcp.PlayStoreMcpServer - Setting up MCP tools...
+2026-12-04 23:22:59.727 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - Initializing Play Store Service...
+2026-12-04 23:22:59.730 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - Play Store Configuration:
+2026-12-04 23:22:59.731 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - - Service Account Key Path: /Users/bibektimilsina/.config/mcp-keys/play-service-account.json
+2026-12-04 23:22:59.731 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - - Application Name: Play Store MCP Server
+2026-12-04 23:22:59.731 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - - Default Track: internal
+2026-12-04 23:22:59.736 [main] INFO  i.d.playstore.PlayStoreService - Initializing Play Store Service...
+2026-12-04 23:22:59.737 [main] INFO  io.devexpert.tools.PlayStoreTools - Registering Play Store deployment tools...
+2026-12-04 23:22:59.744 [main] INFO  i.m.kotlin.sdk.server.Server - Registering tool: deploy_app
+2026-12-04 23:22:59.745 [main] INFO  i.m.kotlin.sdk.server.Server - Registering tool: promote_release
+2026-12-04 23:22:59.745 [main] INFO  i.m.kotlin.sdk.server.Server - Registering tool: get_releases
+2026-12-04 23:22:59.746 [main] INFO  io.devexpert.tools.PlayStoreTools - Play Store tools registered successfully: deploy_app, promote_release, get_releases
+2026-12-04 23:22:59.746 [main] INFO  io.devexpert.mcp.PlayStoreMcpServer - Initializing Play Store MCP Server v1.0.0
+2026-12-04 23:22:59.746 [main] INFO  Main - Play Store MCP Server initialized successfully
+2026-12-04 23:22:59.746 [main] INFO  i.devexpert.transport.StdioTransport - Starting STDIO transport...
+2026-12-04 23:22:59.774 [main] INFO  i.devexpert.transport.StdioTransport - STDIO transport initialized successfully
+2026-12-04 23:22:59.783 [main] INFO  i.devexpert.transport.StdioTransport - Connecting server to STDIO transport...
+2026-12-04 23:22:59.790 [main] INFO  i.devexpert.transport.StdioTransport - Server connected successfully - ready to process MCP requests
+2026-12-04 23:22:59.852 [DefaultDispatcher-worker-2] INFO  i.m.kotlin.sdk.server.Server - Handling initialize request from client Implementation(name=claude-code, version=2.1.336)
+2026-12-04 23:22:59.853 [DefaultDispatcher-worker-2] WARN  i.m.kotlin.sdk.server.Server - Client requested unsupported protocol version 2025-11-25, falling back to 2024-11-05
+2026-12-04 23:22:59.865 [DefaultDispatcher-worker-2] ERROR i.m.kotlin.sdk.shared.Protocol - Error handling notification: notifications/initialized
+java.util.NoSuchElementException: Key method is missing in the map.
+	at kotlin.collections.MapsKt__MapWithDefaultKt.getOrImplicitDefaultNullable(MapWithDefault.kt:24)
+	at kotlin.collections.MapsKt__MapsKt.getValue(Maps.kt:370)
+	at io.modelcontextprotocol.kotlin.sdk.Types_utilKt.selectClientNotificationDeserializer(types.util.kt:137)
+	at io.modelcontextprotocol.kotlin.sdk.Types_utilKt.access$selectClientNotificationDeserializer(types.util.kt:1)
+	at io.modelcontextprotocol.kotlin.sdk.NotificationPolymorphicSerializer.selectDeserializer(types.util.kt:187)
+	at kotlinx.serialization.json.JsonContentPolymorphicSerializer.deserialize(JsonContentPolymorphicSerializer.kt:93)
+	at kotlinx.serialization.json.internal.AbstractJsonTreeDecoder.decodeSerializableValue(TreeJsonDecoder.kt:337)
+	at kotlinx.serialization.json.internal.TreeJsonDecoderKt.readJson(TreeJsonDecoder.kt:26)
+	at kotlinx.serialization.json.Json.decodeFromJsonElement(Json.kt:186)
+	at io.modelcontextprotocol.kotlin.sdk.TypesKt.fromJSON(types.kt:1474)
+	at io.modelcontextprotocol.kotlin.sdk.shared.Protocol$setNotificationHandler$1.invokeSuspend(Protocol.kt:477)
+	at io.modelcontextprotocol.kotlin.sdk.shared.Protocol$setNotificationHandler$1.invoke(Protocol.kt)
+	at io.modelcontextprotocol.kotlin.sdk.shared.Protocol$setNotificationHandler$1.invoke(Protocol.kt)
+	at io.modelcontextprotocol.kotlin.sdk.shared.Protocol.onNotification(Protocol.kt:198)
+	at io.modelcontextprotocol.kotlin.sdk.shared.Protocol.access$onNotification(Protocol.kt:93)
+	at io.modelcontextprotocol.kotlin.sdk.shared.Protocol$connect$4.invokeSuspend(Protocol.kt:167)
+	at io.modelcontextprotocol.kotlin.sdk.shared.Protocol$connect$4.invoke(Protocol.kt)
+	at io.modelcontextprotocol.kotlin.sdk.shared.Protocol$connect$4.invoke(Protocol.kt)
+	at io.modelcontextprotocol.kotlin.sdk.shared.AbstractTransport$onMessage$1.invokeSuspend(Transport.kt:94)
+	at io.modelcontextprotocol.kotlin.sdk.shared.AbstractTransport$onMessage$1.invoke(Transport.kt)
+	at io.modelcontextprotocol.kotlin.sdk.shared.AbstractTransport$onMessage$1.invoke(Transport.kt)
+	at io.modelcontextprotocol.kotlin.sdk.server.StdioServerTransport.processReadBuffer(StdioServerTransport.kt:106)
+	at io.modelcontextprotocol.kotlin.sdk.server.StdioServerTransport.access$processReadBuffer(StdioServerTransport.kt:20)
+	at io.modelcontextprotocol.kotlin.sdk.server.StdioServerTransport$start$3.invokeSuspend(StdioServerTransport.kt:72)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:101)
+	at kotlinx.coroutines.internal.LimitedDispatcher$Worker.run(LimitedDispatcher.kt:113)
+	at kotlinx.coroutines.scheduling.TaskImpl.run(Tasks.kt:89)
+	at kotlinx.coroutines.scheduling.CoroutineScheduler.runSafely(CoroutineScheduler.kt:589)
+	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.executeTask(CoroutineScheduler.kt:823)
+	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.runWorker(CoroutineScheduler.kt:720)
+	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.run(CoroutineScheduler.kt:707)
+2026-12-04 23:22:59.868 [DefaultDispatcher-worker-2] DEBUG i.m.kotlin.sdk.server.Server - Handling list prompts request

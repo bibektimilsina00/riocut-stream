@@ -1,3 +1,4 @@
+import { sanitizePostHtml } from '@riocut/services/html';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@riocut/db';
 
@@ -69,8 +70,7 @@ export async function createBlogPost(data: CreateBlogPostData) {
                 select: {
                     id: true,
                     name: true,
-                    email: true,
-                },
+                    },
             },
         },
     });
@@ -100,8 +100,7 @@ export async function updateBlogPost(id: string, data: UpdateBlogPostData) {
                 select: {
                     id: true,
                     name: true,
-                    email: true,
-                },
+                    },
             },
         },
     });
@@ -198,7 +197,6 @@ export async function getBlogPosts(
                     select: {
                         id: true,
                         name: true,
-                        email: true,
                         role: true,
                     },
                 },
@@ -306,7 +304,6 @@ export async function getBlogPostBySlug(slug: string) {
                 select: {
                     id: true,
                     name: true,
-                    email: true,
                     role: true,
                 },
             },
@@ -319,7 +316,8 @@ export async function getBlogPostBySlug(slug: string) {
         },
     });
 
-    return post;
+    // Clean on render too, so posts saved before the admin started sanitizing are safe.
+    return post ? { ...post, content: sanitizePostHtml(post.content) } : post;
 }
 
 // Get related blog posts
@@ -385,7 +383,6 @@ export async function getPublishedBlogPosts(
                     select: {
                         id: true,
                         name: true,
-                        email: true,
                         role: true,
                     },
                 },

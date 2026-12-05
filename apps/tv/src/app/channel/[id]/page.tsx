@@ -3,6 +3,8 @@ import { getChannel } from '@riocut/services';
 import TvPlayer from '@/components/TvPlayer';
 import FavoriteButton from '@/components/FavoriteButton';
 
+export const revalidate = 300; // pick up admin pin/hide changes
+
 export default async function ChannelPage({ params }: { params: Promise<{ id: string }> }) {
     const { id } = await params;
     const channel = await getChannel(decodeURIComponent(id));

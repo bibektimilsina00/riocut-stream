@@ -10,6 +10,7 @@ import ServiceWorker from "@riocut/ui/components/ServiceWorker";
 import { QueryProvider } from "@riocut/realtime/client/QueryProvider";
 import { siteConfig, seoKeywords } from "@/lib/seo";
 import { seoConfig, generateOrganizationSchema, generateWebsiteSchema } from "@/lib/seoConfig";
+import AnnouncementBanner from '@riocut/ui/components/AnnouncementBanner';
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -21,7 +22,6 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-export const dynamic = 'force-dynamic';
 
 export const viewport: Viewport = {
   width: 'device-width',
@@ -266,15 +266,8 @@ export default function RootLayout({
           </>
         )}
 
-        {/* Umami Analytics */}
-
-        <Script
-          src="https://cloud.umami.is/script.js"
-          data-website-id='ce17f85a-95c0-4dbc-b5f4-b1c3fb78ed53'
-          strategy="afterInteractive"
-        />
-
         <Analytics />
+        <AnnouncementBanner />
       </body>
     </html>
   );

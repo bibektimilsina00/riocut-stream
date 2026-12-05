@@ -66,6 +66,8 @@ export interface TvChannel {
     languages: string[];
     streams: TvStream[];
     isNsfw: boolean;
+    /** Pinned by an admin (Admin → TV channels); pinned channels come first. */
+    pinned?: boolean;
 }
 export interface TvCategory {
     id: string;

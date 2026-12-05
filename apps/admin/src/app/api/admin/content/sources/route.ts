@@ -1,110 +1,56 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireAdminAuth } from '@/lib/admin-auth';
 import { prisma } from '@riocut/db';
+import { requireAdminAuth } from '@/lib/admin-auth';
+import { uptime } from '@/lib/health';
+import { audit } from '@/lib/audit';
+import { parseVideoProvider } from '@/lib/video-providers';
 
-export async function GET(request: NextRequest) {
+/** Movie servers, with how often they actually loaded for viewers in the last 7 days. */
+export async function GET() {
     const { error } = await requireAdminAuth();
     if (error) return error;
+    const since = new Date(Date.now() - 7 * 864e5);
+    const [providers, reports] = await Promise.all([
+        prisma.videoProvider.findMany({ orderBy: { sortOrder: 'asc' } }),
+        prisma.videoProviderReport.groupBy({ by: ['providerSlug', 'reason'], where: { createdAt: { gte: since } }, _count: { _all: true } }),
+    ]);
+    const stats = new Map<string, { ok: number; total: number }>();
+    for (const r of reports) {
+        const s = stats.get(r.providerSlug) ?? { ok: 0, total: 0 };
+        s.total += r._count._all; if (r.reason === 'ok') s.ok += r._count._all;
+        stats.set(r.providerSlug, s);
+    }
+    const up = await uptime();
+    const pct = (t: string) => { const u = up.get(t); return u ? Math.round((u.up / u.total) * 1000) / 10 : null; };
+    return NextResponse.json({ providers: providers.map((p) => ({ ...p, plays7d: stats.get(p.slug)?.total ?? 0, ok7d: stats.get(p.slug)?.ok ?? 0, uptime24h: pct(`vp:${p.slug}`) })) });
+}
 
+export async function POST(req: NextRequest) {
+    const { error, session } = await requireAdminAuth();
+    if (error) return error;
+    const r = parseVideoProvider(await req.json().catch(() => ({})));
+    if (r.error) return NextResponse.json({ error: r.error }, { status: 400 });
+    const max = await prisma.videoProvider.aggregate({ _max: { sortOrder: true } });
     try {
-        // Fetch video providers from database
-        const providers = await prisma.videoProvider.findMany({
-            orderBy: { sortOrder: 'asc' },
+        const p = await prisma.$transaction(async (tx) => {
+            if (r.data!.isDefault) await tx.videoProvider.updateMany({ data: { isDefault: false } });
+            return tx.videoProvider.create({ data: { ...(r.data as { name: string; slug: string; baseUrl: string; quality: string; movieTemplate: string; tvTemplate: string }), sortOrder: (max._max.sortOrder ?? -1) + 1 } });
         });
-
-        // Transform to match ContentSource interface with health monitoring fields
-        const sources = providers.map(provider => ({
-            id: provider.id,
-            name: provider.name,
-            slug: provider.slug,
-            baseUrl: provider.baseUrl,
-            movieTemplate: provider.movieTemplate,
-            tvTemplate: provider.tvTemplate,
-            quality: provider.quality,
-            description: provider.description,
-            languages: provider.languages,
-            subtitleParam: provider.subtitleParam,
-            logoUrl: provider.logoUrl,
-            homepage: provider.homepage,
-            isEnabled: provider.isEnabled,
-            isDefault: provider.isDefault,
-            sortOrder: provider.sortOrder,
-            supportsImdb: provider.supportsImdb,
-            supportsTmdb: provider.supportsTmdb,
-            hasMultiQuality: provider.hasMultiQuality,
-            hasSubtitles: provider.hasSubtitles,
-            hasAutoplay: provider.hasAutoplay,
-            lastChecked: provider.lastChecked?.toISOString(),
-            lastResponseTime: provider.lastResponseTime,
-            lastStatus: provider.lastStatus,
-            status: (provider.lastStatus as any) || (provider.isEnabled ? 'active' : 'inactive'),
-            responseTime: provider.lastResponseTime ?? undefined,
-        }));
-
-        return NextResponse.json({ sources });
-    } catch (error) {
-        console.error('Error fetching sources:', error);
-        return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+        await audit(session, 'video.provider.create', { type: 'videoProvider', id: p.id }, `Added movie server ${p.name}`);
+        return NextResponse.json({ provider: p }, { status: 201 });
+    } catch (e) {
+        if ((e as { code?: string }).code === 'P2002') return NextResponse.json({ error: 'A server with that name or slug already exists' }, { status: 409 });
+        throw e;
     }
 }
 
-export async function POST(request: NextRequest) {
-    const { error } = await requireAdminAuth();
+/** PATCH { order: string[] } saves the fallback order in one transaction. */
+export async function PATCH(req: NextRequest) {
+    const { error, session } = await requireAdminAuth();
     if (error) return error;
-
-    try {
-        const body = await request.json();
-
-        // Validate required fields
-        if (!body.name || !body.baseUrl || !body.movieTemplate || !body.tvTemplate) {
-            return NextResponse.json(
-                { error: 'Missing required fields' },
-                { status: 400 }
-            );
-        }
-
-        // Get the highest sortOrder
-        const maxOrder = await prisma.videoProvider.findFirst({
-            orderBy: { sortOrder: 'desc' },
-            select: { sortOrder: true },
-        });
-
-        // If isDefault is true, unset all other defaults
-        if (body.isDefault) {
-            await prisma.videoProvider.updateMany({
-                where: { isDefault: true },
-                data: { isDefault: false },
-            });
-        }
-
-        // Create new provider
-        const provider = await prisma.videoProvider.create({
-            data: {
-                name: body.name,
-                slug: body.slug || body.name.toLowerCase().replace(/\s+/g, '-'),
-                baseUrl: body.baseUrl,
-                movieTemplate: body.movieTemplate,
-                tvTemplate: body.tvTemplate,
-                quality: body.quality || 'HD',
-                isEnabled: body.isEnabled !== false,
-                isDefault: body.isDefault || false,
-                sortOrder: (maxOrder?.sortOrder || 0) + 1,
-                supportsImdb: body.supportsImdb !== false,
-                supportsTmdb: body.supportsTmdb !== false,
-                hasMultiQuality: body.hasMultiQuality || false,
-                hasSubtitles: body.hasSubtitles || false,
-                hasAutoplay: body.hasAutoplay || false,
-                description: body.description,
-                languages: Array.isArray(body.languages) ? body.languages : [],
-                subtitleParam: body.subtitleParam || null,
-                logoUrl: body.logoUrl,
-                homepage: body.homepage,
-            },
-        });
-
-        return NextResponse.json({ provider }, { status: 201 });
-    } catch (error) {
-        console.error('Error creating provider:', error);
-        return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
-    }
+    const { order } = await req.json().catch(() => ({}));
+    if (!Array.isArray(order) || !order.length) return NextResponse.json({ error: 'order required' }, { status: 400 });
+    await prisma.$transaction(order.map((id: string, i: number) => prisma.videoProvider.update({ where: { id: String(id) }, data: { sortOrder: i } })));
+    await audit(session, 'video.provider.reorder', { type: 'videoProvider' }, `Reordered ${order.length} movie servers`);
+    return NextResponse.json({ ok: true });
 }

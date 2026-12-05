@@ -8,6 +8,16 @@ export async function tmdb<T>(path: string, params: Record<string, string | numb
     return res.json();
 }
 
+// Shared by the client queries and the server prefetch (lib/tmdb-server.ts): the query keys, params and
+// shapes must match exactly, or the server-rendered data wouldn't be picked up by React Query.
+export const detailKey = (type: 'movie' | 'tv', id: number) => ['detail', type, id] as const;
+export const detailParams = (type: 'movie' | 'tv') => ({
+    append_to_response: `credits,videos,recommendations,similar,images,${type === 'movie' ? 'release_dates' : 'content_ratings'}`,
+    include_image_language: 'en,null',
+});
+export const catalogHeroPath = (type: 'movie' | 'tv') => `trending/${type}/day`;
+export const pickHero = (r: { results: MediaItem[] }) => r.results.filter((m) => m.backdrop_path && m.overview).slice(0, 8);
+
 export const mediaType = (m: MediaItem): 'movie' | 'tv' => m.media_type ?? ('title' in m ? 'movie' : 'tv');
 export const titleOf = (m: MediaItem) => ('title' in m ? m.title : m.name);
 export const yearOf = (m: MediaItem) => ('release_date' in m ? m.release_date : m.first_air_date)?.slice(0, 4) ?? '';

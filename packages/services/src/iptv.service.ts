@@ -1,3 +1,4 @@
+import { prisma } from '@riocut/db';
 import { normalizeChannels } from './iptv.normalize';
 import type {
     RawChannel,
@@ -102,12 +103,40 @@ async function safeLoad(): Promise<Cached> {
     }
 }
 
-export async function getChannels(): Promise<TvChannel[]> {
+// Admin overrides (TvChannelOverride), cached for 60 s so admin changes show up within a minute.
+let overrides: { at: number; hidden: Set<string>; pinned: Map<string, number> } | null = null;
+async function getOverrides() {
+    if (overrides && Date.now() - overrides.at < 60_000) return overrides;
+    try {
+        const rows = await prisma.tvChannelOverride.findMany({ where: { OR: [{ hidden: true }, { pinned: true }] } });
+        overrides = {
+            at: Date.now(),
+            hidden: new Set(rows.filter((r) => r.hidden).map((r) => r.channelId)),
+            pinned: new Map(rows.filter((r) => r.pinned && !r.hidden).map((r, i) => [r.channelId, r.sortOrder ?? 1000 + i])),
+        };
+    } catch {
+        overrides ??= { at: Date.now(), hidden: new Set(), pinned: new Map() };
+    }
+    return overrides;
+}
+
+/** Every channel from iptv-org, ignoring admin overrides (for the admin panel). */
+export async function getAllChannels(): Promise<TvChannel[]> {
     return (await safeLoad()).channels;
 }
 
+/** Channels as visitors see them: hidden ones removed, pinned ones first. */
+export async function getChannels(): Promise<TvChannel[]> {
+    const [{ channels }, o] = await Promise.all([safeLoad(), getOverrides()]);
+    if (!o.hidden.size && !o.pinned.size) return channels;
+    const visible = channels.filter((c) => !o.hidden.has(c.id));
+    const pinned = visible.filter((c) => o.pinned.has(c.id)).sort((a, b) => o.pinned.get(a.id)! - o.pinned.get(b.id)!).map((c) => ({ ...c, pinned: true }));
+    return pinned.length ? [...pinned, ...visible.filter((c) => !o.pinned.has(c.id))] : visible;
+}
+
 export async function getChannel(id: string): Promise<TvChannel | null> {
-    const { channels } = await safeLoad();
+    const [{ channels }, o] = await Promise.all([safeLoad(), getOverrides()]);
+    if (o.hidden.has(id)) return null;
     return channels.find((c) => c.id === id) ?? null;
 }
 

@@ -1,5 +1,5 @@
 import { Metadata } from 'next'
-import { getMovieDetails, getTVDetails, getImageUrl, type MediaItem } from '@/lib/tmdb'
+import { getImageUrl, type MediaItem } from '@/lib/tmdb'
 import type { CastMember, CrewMember, MovieDetails, TVDetails, Genre } from '@/lib/api/tmdb'
 
 // Type definitions for SEO functions
@@ -194,9 +194,9 @@ export const structuredData = {
     }),
 }
 
-export async function generateMovieMetadata(id: string): Promise<Metadata> {
+export function generateMovieMetadata(movie: MovieDetails | null): Metadata {
     try {
-        const movie = await getMovieDetails(parseInt(id)) as MovieDetails
+        if (!movie) throw new Error('not found')
 
         const title = `Watch ${movie.title} (${new Date(movie.release_date).getFullYear()}) Free Online`
         const description = `Watch ${movie.title} free online in HD. ${movie.overview.length > 120 ? `${movie.overview.substring(0, 117)}...` : movie.overview} Stream now without subscription.`
@@ -253,9 +253,9 @@ export async function generateMovieMetadata(id: string): Promise<Metadata> {
     }
 }
 
-export async function generateTVMetadata(id: string): Promise<Metadata> {
+export function generateTVMetadata(show: TVDetails | null): Metadata {
     try {
-        const show = await getTVDetails(parseInt(id))
+        if (!show) throw new Error('not found')
 
         const title = `Watch ${show.name} (${new Date(show.first_air_date).getFullYear()}) Free Online - TV Series`
         const description = `Watch ${show.name} free online in HD. ${show.overview.length > 100 ? `${show.overview.substring(0, 97)}...` : show.overview} Stream all ${show.number_of_seasons} season${show.number_of_seasons !== 1 ? 's' : ''} without subscription.`
@@ -275,7 +275,7 @@ export async function generateTVMetadata(id: string): Promise<Metadata> {
                 'no subscription',
                 ...show.genres.map((g: { name: string }) => `free ${g.name.toLowerCase()} series`),
                 ...show.credits?.cast.slice(0, 3).map((actor: { name: string }) => actor.name) || [],
-                show.created_by?.[0]?.name || '',
+                (show as TVDetails & { created_by?: { name: string }[] }).created_by?.[0]?.name || '',
             ].filter(Boolean),
             openGraph: {
                 type: 'video.tv_show',
@@ -312,9 +312,9 @@ export async function generateTVMetadata(id: string): Promise<Metadata> {
     }
 }
 
-export async function generateMovieJSONLD(id: string) {
+export function generateMovieJSONLD(movie: MovieDetails | null) {
     try {
-        const movie = await getMovieDetails(parseInt(id)) as MovieDetails
+        if (!movie) return null
 
         return {
             '@context': 'https://schema.org',
@@ -345,9 +345,9 @@ export async function generateMovieJSONLD(id: string) {
     }
 }
 
-export async function generateTVJSONLD(id: string) {
+export function generateTVJSONLD(show: TVDetails | null) {
     try {
-        const show = await getTVDetails(parseInt(id)) as TVDetails
+        if (!show) return null
 
         return {
             '@context': 'https://schema.org',

@@ -188,8 +188,37 @@ export async function breakdowns(q: Query) {
 export async function events(q: Query) {
     const r = await prisma.$queryRaw<Record<string, unknown>[]>`
         SELECT name, count(*) AS views, count(DISTINCT "visitorId") AS visitors
-        FROM "AnalyticsEvent" WHERE ${where(q)} AND type = 'event' GROUP BY name ORDER BY views DESC`;
+        FROM "AnalyticsEvent" WHERE ${where(q)} AND type = 'event' AND name <> 'web_vital' GROUP BY name ORDER BY views DESC`;
     return rows(r);
+}
+
+// ---------------------------------------------------------------- speed (Web Vitals from real visitors)
+
+/** p75 per metric (Google's yardstick), good/poor shares, and the slowest page types by LCP. */
+export async function speed(q: Query) {
+    const [metrics, pages] = await Promise.all([
+        prisma.$queryRaw<Record<string, unknown>[]>`
+            SELECT props->>'metric' AS metric,
+                   percentile_cont(0.75) WITHIN GROUP (ORDER BY (props->>'value')::float) AS p75,
+                   count(*) AS samples,
+                   count(*) FILTER (WHERE props->>'rating' = 'good') AS good,
+                   count(*) FILTER (WHERE props->>'rating' = 'poor') AS poor
+            FROM "AnalyticsEvent"
+            WHERE ${where(q)} AND type = 'event' AND name = 'web_vital'
+            GROUP BY 1`,
+        // Ids collapse to :id so /movie/550 and /movie/27205 count as one page type.
+        prisma.$queryRaw<Record<string, unknown>[]>`
+            SELECT regexp_replace(split_part(path, '?', 1), '/[0-9]+', '/:id', 'g') AS page,
+                   percentile_cont(0.75) WITHIN GROUP (ORDER BY (props->>'value')::float) AS p75,
+                   count(*) AS samples
+            FROM "AnalyticsEvent"
+            WHERE ${where(q)} AND type = 'event' AND name = 'web_vital' AND props->>'metric' = 'LCP'
+            GROUP BY 1 HAVING count(*) >= 5 ORDER BY p75 DESC LIMIT 12`,
+    ]);
+    return {
+        metrics: metrics.map((m) => ({ metric: String(m.metric), p75: n(m.p75), samples: n(m.samples), good: n(m.good), poor: n(m.poor) })),
+        pages: pages.map((p) => ({ page: String(p.page), p75: n(p.p75), samples: n(p.samples) })),
+    };
 }
 
 export async function content(q: Query) {
@@ -275,23 +304,24 @@ export async function content(q: Query) {
 
 // ---------------------------------------------------------------- behaviour
 
+/** Movie-site watch funnel. Each step only counts sessions that also reached the step before it. */
 export async function funnel(q: Query) {
     const [r] = await prisma.$queryRaw<Record<string, unknown>[]>`
         SELECT count(*) AS sessions,
                count(*) FILTER (WHERE detail OR watch) AS detail,
                count(*) FILTER (WHERE watch) AS watch,
-               count(*) FILTER (WHERE play) AS play,
-               count(*) FILTER (WHERE play AND watch_ms >= 300000) AS engaged
+               count(*) FILTER (WHERE watch AND play) AS play,
+               count(*) FILTER (WHERE watch AND play AND watch_ms >= 300000) AS engaged
         FROM (
             SELECT "sessionId",
                    bool_or(type = 'pageview' AND path ~ '^/(movie|tv)/[^/]+$') AS detail,
                    bool_or(type = 'pageview' AND path ~ '^/(movie|tv)/[^/]+/watch') AS watch,
-                   bool_or(type = 'event' AND name = 'play') AS play,
+                   bool_or(type = 'event' AND name = 'play' AND props->>'type' IN ('movie', 'tv')) AS play,
                    coalesce(sum(duration) FILTER (WHERE type = 'pageview' AND path LIKE '%/watch%'), 0) AS watch_ms
-            FROM "AnalyticsEvent" WHERE ${where(q)} GROUP BY 1
+            FROM "AnalyticsEvent" WHERE ${where(q)} AND app = 'movies' GROUP BY 1
         ) x`;
     return [
-        { step: 'Visited', count: n(r.sessions) },
+        { step: 'Visited the movie site', count: n(r.sessions) },
         { step: 'Opened a title', count: n(r.detail) },
         { step: 'Reached the player', count: n(r.watch) },
         { step: 'Video loaded', count: n(r.play) },
@@ -415,7 +445,7 @@ export async function realtime(app: string | null) {
         }),
         prisma.$queryRaw<Record<string, unknown>[]>`
             WITH b AS (SELECT generate_series(date_trunc('minute', (now() AT TIME ZONE 'UTC') - interval '29 minutes'), date_trunc('minute', now() AT TIME ZONE 'UTC'), interval '1 minute') AS b)
-            SELECT to_char(b.b, 'HH24:MI') AS t, count(e.*) FILTER (WHERE e.type = 'pageview') AS views
+            SELECT to_char(b.b, 'YYYY-MM-DD"T"HH24:MI:00"Z"') AS t, count(e.*) FILTER (WHERE e.type = 'pageview') AS views
             FROM b LEFT JOIN "AnalyticsEvent" e ON date_trunc('minute', e."createdAt") = b.b AND ${where(minutes)}
             GROUP BY b.b ORDER BY b.b`,
     ]);
@@ -470,4 +500,83 @@ export function parseQuery(sp: URLSearchParams): Query {
         if (v) filters[k] = v.slice(0, 500);
     }
     return { from, to, tz, app: app && (APPS as readonly string[]).includes(app) ? app : null, filters };
+}
+
+// ---------------------------------------------------------------- sessions & journeys
+
+/** /movie/550/watch → /movie/:id/watch, /match/football/abc → /match/:id, so journeys group by page kind. */
+const NORM = Prisma.sql`regexp_replace(regexp_replace(path, '^/match/[^/]+/[^/]+', '/match/:id'), '/[0-9]+', '/:id', 'g')`;
+
+export type SessionKind = 'all' | 'played' | 'bounced' | 'members';
+
+export async function sessions(q: Query, page = 1, kind: SessionKind = 'all') {
+    const w = where(q);
+    const having = kind === 'played' ? Prisma.sql`played` : kind === 'bounced' ? Prisma.sql`pages <= 1 AND NOT played` : kind === 'members' ? Prisma.sql`uid IS NOT NULL` : Prisma.sql`TRUE`;
+    const rows = await prisma.$queryRaw<Record<string, unknown>[]>`
+        WITH s AS (
+            SELECT "sessionId" AS id, min("visitorId") AS visitor, max("userId") AS uid,
+                   min("createdAt") AS start,
+                   EXTRACT(EPOCH FROM max("createdAt" + make_interval(secs => coalesce(duration, 0) / 1000.0)) - min("createdAt")) AS dur,
+                   count(*) FILTER (WHERE type = 'pageview') AS pages,
+                   count(*) FILTER (WHERE type = 'event') AS events,
+                   coalesce(bool_or(type = 'event' AND name = 'play'), false) AS played,
+                   min(country) AS country, min(device) AS device, min(browser) AS browser, min(referrer) AS referrer,
+                   array_agg(DISTINCT app) AS apps,
+                   (array_agg(path ORDER BY "createdAt") FILTER (WHERE type = 'pageview'))[1] AS entry,
+                   (array_agg(path ORDER BY "createdAt" DESC) FILTER (WHERE type = 'pageview'))[1] AS exit
+            FROM "AnalyticsEvent" WHERE ${w} GROUP BY 1
+        )
+        SELECT s.*, u.name AS user_name, count(*) OVER () AS total
+        FROM s LEFT JOIN "User" u ON u.id = s.uid
+        WHERE ${having} ORDER BY start DESC LIMIT 50 OFFSET ${(page - 1) * 50}`;
+    const total = n(rows[0]?.total);
+    return {
+        total, page, pages: Math.max(1, Math.ceil(total / 50)),
+        rows: rows.map((r) => ({
+            id: String(r.id), visitor: String(r.visitor), user: r.uid ? { id: String(r.uid), name: String(r.user_name ?? 'Member') } : null,
+            start: (r.start as Date).toISOString(), durationSec: n(r.dur), pages: n(r.pages), events: n(r.events), played: !!r.played,
+            country: r.country as string | null, device: r.device as string | null, browser: r.browser as string | null, referrer: r.referrer as string | null,
+            apps: (r.apps as string[]) ?? [], entry: r.entry as string | null, exit: r.exit as string | null,
+        })),
+    };
+}
+
+/** Everything one session did, in order. */
+export async function sessionEvents(id: string) {
+    const rows = await prisma.analyticsEvent.findMany({
+        where: { sessionId: id }, orderBy: { createdAt: 'asc' }, take: 500,
+        select: { id: true, createdAt: true, app: true, type: true, name: true, path: true, title: true, duration: true, props: true, referrer: true, country: true, device: true, browser: true, os: true, visitorId: true, userId: true, screen: true },
+    });
+    const visits = rows[0] ? await prisma.analyticsEvent.groupBy({ by: ['sessionId'], where: { visitorId: rows[0].visitorId } }).then((x) => x.length) : 0;
+    return { events: rows, visits };
+}
+
+export async function journeys(q: Query, fromPage?: string | null) {
+    const w = where(q);
+    const [paths, next, pages] = await Promise.all([
+        prisma.$queryRaw<Record<string, unknown>[]>`
+            WITH pv AS (SELECT "sessionId", "createdAt", ${NORM} AS p FROM "AnalyticsEvent" WHERE ${w} AND type = 'pageview'),
+            d AS (SELECT *, lag(p) OVER (PARTITION BY "sessionId" ORDER BY "createdAt") AS prev FROM pv),
+            s AS (SELECT "sessionId", p, row_number() OVER (PARTITION BY "sessionId" ORDER BY "createdAt") AS rn FROM d WHERE prev IS DISTINCT FROM p),
+            j AS (SELECT "sessionId", string_agg(p, ' → ' ORDER BY rn) FILTER (WHERE rn <= 4) AS path, max(rn) AS steps FROM s GROUP BY 1),
+            pl AS (SELECT DISTINCT "sessionId" FROM "AnalyticsEvent" WHERE ${w} AND type = 'event' AND name = 'play')
+            SELECT path, count(*) AS sessions, count(pl."sessionId") AS played, count(*) FILTER (WHERE steps > 4) AS longer, sum(count(*)) OVER () AS all_sessions
+            FROM j LEFT JOIN pl USING ("sessionId") GROUP BY path ORDER BY sessions DESC LIMIT 15`,
+        fromPage
+            ? prisma.$queryRaw<Record<string, unknown>[]>`
+                WITH pv AS (SELECT "sessionId", "createdAt", ${NORM} AS p FROM "AnalyticsEvent" WHERE ${w} AND type = 'pageview'),
+                d AS (SELECT *, lag(p) OVER (PARTITION BY "sessionId" ORDER BY "createdAt") AS prev FROM pv),
+                s AS (SELECT "sessionId", p, lead(p) OVER (PARTITION BY "sessionId" ORDER BY "createdAt") AS nxt FROM d WHERE prev IS DISTINCT FROM p)
+                SELECT coalesce(nxt, '(left the site)') AS name, count(*) AS n FROM s WHERE p = ${fromPage} GROUP BY 1 ORDER BY n DESC LIMIT 12`
+            : Promise.resolve([]),
+        prisma.$queryRaw<Record<string, unknown>[]>`
+            SELECT ${NORM} AS p, count(DISTINCT "sessionId") AS n FROM "AnalyticsEvent" WHERE ${w} AND type = 'pageview' GROUP BY 1 ORDER BY n DESC LIMIT 25`,
+    ]);
+    const all = n(paths[0]?.all_sessions);
+    return {
+        sessions: all,
+        paths: paths.map((r) => ({ steps: String(r.path ?? '').split(' → '), more: n(r.longer) > 0 && n(r.longer) === n(r.sessions), sessions: n(r.sessions), played: n(r.played) })),
+        pages: pages.map((r) => ({ page: String(r.p), sessions: n(r.n) })),
+        next: next.map((r) => ({ page: String(r.name), sessions: n(r.n) })),
+    };
 }

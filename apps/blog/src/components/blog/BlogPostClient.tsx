@@ -1,10 +1,10 @@
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useSession } from 'next-auth/react';
-import { Clock, Calendar, User, Tag, ArrowLeft, ExternalLink, Film, Tv, Share2, Heart, MessageCircle, Send, Users } from 'lucide-react';
+import { Clock, Calendar, User, Tag, ArrowLeft, ExternalLink, Film, Tv, Share2, Heart, MessageCircle, Send, Users, Flag, Trash2 } from 'lucide-react';
 
 interface BlogPost {
     id: string;
@@ -81,12 +81,13 @@ interface BlogPostClientProps {
 interface Comment {
     id: string;
     content: string;
-    createdAt: Date;
-    user: {
-        name: string;
-    };
+    createdAt: string;
+    user: { name: string };
+    mine: boolean;
+    pending: boolean;
     replies?: Comment[];
 }
+const REPORT_REASONS = [{ id: 'spam', label: 'Spam' }, { id: 'abuse', label: 'Abusive' }, { id: 'spoiler', label: 'Spoiler' }, { id: 'other', label: 'Other' }];
 
 export default function BlogPostClient({ post, relatedPosts, postUrl }: BlogPostClientProps) {
     const { data: session, status } = useSession();
@@ -97,7 +98,23 @@ export default function BlogPostClient({ post, relatedPosts, postUrl }: BlogPost
     // For now, use static data - hooks will be implemented later
     const isLiked = false;
     const likeCount = 0;
-    const comments: Comment[] = [];
+    const [comments, setComments] = useState<Comment[]>([]);
+    const [notice, setNotice] = useState('');
+    const [posting, setPosting] = useState(false);
+    const [reporting, setReporting] = useState<string | null>(null);
+    const loadComments = useCallback(() => {
+        fetch(`/api/blog/${post.slug}/comments`).then((r) => (r.ok ? r.json() : { comments: [] })).then((j) => setComments(j.comments ?? [])).catch(() => {});
+    }, [post.slug]);
+    useEffect(() => { loadComments(); }, [loadComments, status]);
+    const report = async (id: string, reason: string) => {
+        setReporting(null);
+        const r = await fetch(`/api/blog/comments/${id}/report`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason }) });
+        setNotice(r.ok ? 'Thanks. A moderator will take a look.' : (await r.json().catch(() => ({}))).error ?? 'Could not report');
+    };
+    const remove = async (id: string) => {
+        const r = await fetch(`/api/blog/comments/${id}`, { method: 'DELETE' });
+        if (r.ok) loadComments();
+    };
 
     const handleLike = () => {
         if (status !== 'authenticated') {
@@ -115,11 +132,18 @@ export default function BlogPostClient({ post, relatedPosts, postUrl }: BlogPost
             return;
         }
 
-        if (!commentText.trim()) return;
-
-        // TODO: Implement comment functionality
-        console.log('Comment submitted:', commentText);
-        setCommentText('');
+        if (!commentText.trim() || posting) return;
+        setPosting(true);
+        try {
+            const r = await fetch(`/api/blog/${post.slug}/comments`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content: commentText }) });
+            const j = await r.json().catch(() => ({}));
+            if (!r.ok) { setNotice(j.error ?? 'Could not post'); return; }
+            setNotice(j.held ? 'Your comment is waiting for a moderator. Only you can see it until then.' : '');
+            setCommentText('');
+            loadComments();
+        } finally {
+            setPosting(false);
+        }
     };
 
     const handleCopyLink = () => {
@@ -456,7 +480,7 @@ export default function BlogPostClient({ post, relatedPosts, postUrl }: BlogPost
                                 />
                                 <button
                                     type="submit"
-                                    disabled={!commentText.trim()}
+                                    disabled={!commentText.trim() || posting}
                                     className="px-6 py-3 bg-teal-600 hover:bg-teal-700 disabled:bg-gray-800 disabled:cursor-not-allowed text-white rounded-lg transition-colors flex items-center gap-2 self-start"
                                 >
                                     <Send className="w-4 h-4" />
@@ -475,6 +499,8 @@ export default function BlogPostClient({ post, relatedPosts, postUrl }: BlogPost
                             </Link>
                         </div>
                     )}
+
+                    {notice && <p role="status" className="-mt-4 mb-6 text-sm text-gray-400">{notice}</p>}
 
                     {/* Comments List */}
                     <div className="space-y-6">
@@ -504,6 +530,19 @@ export default function BlogPostClient({ post, relatedPosts, postUrl }: BlogPost
                                                         day: 'numeric',
                                                         year: 'numeric',
                                                     })}
+                                                </span>
+                                                {comment.pending && <span className="text-xs text-amber-400/80">Waiting for review · only you see this</span>}
+                                                <span className="relative ml-auto">
+                                                    {comment.mine ? (
+                                                        <button onClick={() => remove(comment.id)} aria-label="Delete comment" className="p-1 text-gray-600 hover:text-red-400"><Trash2 className="h-4 w-4" /></button>
+                                                    ) : status === 'authenticated' ? (
+                                                        <button onClick={() => setReporting(reporting === comment.id ? null : comment.id)} aria-label="Report comment" className="p-1 text-gray-600 hover:text-amber-400"><Flag className="h-4 w-4" /></button>
+                                                    ) : null}
+                                                    {reporting === comment.id && (
+                                                        <span className="absolute right-0 top-full z-10 mt-1 flex gap-1 rounded-lg border border-gray-800 bg-gray-950 p-1 shadow-xl">
+                                                            {REPORT_REASONS.map((r) => <button key={r.id} onClick={() => report(comment.id, r.id)} className="whitespace-nowrap rounded-md px-2 py-1 text-xs text-gray-300 hover:bg-gray-800">{r.label}</button>)}
+                                                        </span>
+                                                    )}
                                                 </span>
                                             </div>
                                             <p className="text-gray-300 leading-relaxed">

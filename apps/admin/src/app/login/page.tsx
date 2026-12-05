@@ -1,15 +1,31 @@
 'use client';
 
 import { useState, Suspense } from 'react';
+import Image from 'next/image';
 import { signIn } from 'next-auth/react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Loader2, Mail, Lock, Shield, Sparkles, CheckCircle, Users, BarChart3, Settings } from 'lucide-react';
+import { AlertCircle, ArrowRight, Eye, EyeOff, Loader2, Lock, Mail } from 'lucide-react';
+
+/** Where to go after sign-in: the page that sent us here (same origin only), else the dashboard. */
+function safeCallback(raw: string | null) {
+    if (!raw) return '/admin';
+    try {
+        const url = new URL(raw, window.location.origin);
+        return url.origin === window.location.origin ? url.pathname + url.search : '/admin';
+    } catch {
+        return '/admin';
+    }
+}
+
+const FIELD =
+    'peer h-12 w-full rounded-2xl border border-white/10 bg-white/[0.05] pl-11 pr-4 text-[15px] text-white placeholder-white/30 outline-none transition focus:border-white/30 focus:bg-white/[0.08]';
 
 function LoginForm() {
     const router = useRouter();
     const searchParams = useSearchParams();
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
+    const [show, setShow] = useState(false);
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
 
@@ -17,172 +33,112 @@ function LoginForm() {
         e.preventDefault();
         setError('');
         setLoading(true);
-
         try {
-            const result = await signIn('credentials', {
-                email,
-                password,
-                redirect: false,
-            });
-
+            const result = await signIn('credentials', { email, password, redirect: false });
             if (result?.error) {
-                setError('Invalid email or password');
-            } else {
-                router.push('/admin');
-                router.refresh();
+                setError('That email and password don’t match an admin account.');
+                setLoading(false);
+                return;
             }
+            router.push(safeCallback(searchParams.get('callbackUrl')));
+            router.refresh();
         } catch {
-            setError('An error occurred. Please try again.');
-        } finally {
+            setError('Couldn’t reach the server. Check your connection and try again.');
             setLoading(false);
         }
     };
 
     return (
-        <div className="min-h-screen bg-gray-950">
-            <div className="min-h-screen bg-gradient-to-br from-gray-950 via-teal-950/20 to-gray-950 flex items-center justify-center px-4 py-12 relative overflow-hidden">
-                {/* Animated Background Elements */}
-                <div className="absolute inset-0 overflow-hidden pointer-events-none">
-                    <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-teal-500/10 rounded-full blur-3xl animate-pulse"></div>
-                    <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-teal-500/10 rounded-full blur-3xl animate-pulse delay-1000"></div>
-                    <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[800px] bg-teal-600/5 rounded-full blur-3xl"></div>
+        <main className="relative grid min-h-screen place-items-center overflow-hidden bg-[#0b0d10] px-5 py-12 text-white">
+            <div aria-hidden className="pointer-events-none absolute inset-0">
+                <div className="absolute -left-[10%] -top-[30%] h-[70vh] w-[60vw] rounded-full bg-teal-500/25 blur-[120px]" />
+                <div className="absolute -bottom-[35%] -right-[10%] h-[60vh] w-[50vw] rounded-full bg-cyan-600/15 blur-[140px]" />
+            </div>
+
+            <div className="relative w-full max-w-[400px]">
+                <div className="mb-8 flex items-center justify-center gap-2.5">
+                    <Image src="/logo.svg" alt="Riocut" width={566} height={118} priority className="h-8 w-auto" />
+                    <span className="rounded-full border border-white/15 bg-white/[0.06] px-2.5 py-0.5 text-xs font-medium text-white/70">Admin</span>
                 </div>
 
-                <div className="max-w-md w-full relative z-10">
-                    {/* Logo Section */}
-                    <div className="text-center mb-8">
-                        <div className="flex items-center justify-center gap-2 text-gray-300 mb-6">
-                            <Sparkles className="w-5 h-5 text-teal-400" />
-                            <span className="text-lg">Riocut Admin Portal</span>
-                            <Sparkles className="w-5 h-5 text-teal-400" />
-                        </div>
-                        <h1 className="text-3xl font-bold text-white mb-2">Admin Sign In</h1>
-                        <p className="text-gray-400">Access your admin dashboard</p>
-                    </div>
+                <div className="rounded-[28px] border border-white/10 bg-white/[0.04] p-7 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.8)] backdrop-blur-2xl sm:p-8">
+                    <h1 className="text-2xl font-semibold tracking-tight">Sign in</h1>
+                    <p className="mt-1.5 text-sm text-white/50">Use your admin account to open the dashboard.</p>
 
-                    {/* Login Card */}
-                    <div className="bg-gray-900/50 backdrop-blur-xl rounded-2xl shadow-2xl p-8 border border-gray-800/50 hover:border-gray-700/50 transition-all duration-300">
+                    <form onSubmit={handleSubmit} className="mt-7 space-y-4">
+                        {error && (
+                            <p role="alert" className="flex items-start gap-2.5 rounded-2xl border border-rose-400/20 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">
+                                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                                {error}
+                            </p>
+                        )}
 
-                        <form onSubmit={handleSubmit} className="space-y-5">
-                            {error && (
-                                <div className="bg-red-500/10 border border-red-500/50 text-red-400 rounded-xl p-4 text-sm flex items-start gap-2 backdrop-blur-sm animate-in fade-in slide-in-from-top">
-                                    <span className="text-lg">⚠️</span>
-                                    <span>{error}</span>
-                                </div>
-                            )}
-
-                            <div className="space-y-2">
-                                <label htmlFor="email" className="block text-sm font-medium text-gray-300 flex items-center gap-2">
-                                    <Mail className="w-4 h-4 text-teal-400" />
-                                    Email Address
-                                </label>
+                        <label className="block">
+                            <span className="mb-1.5 block text-xs font-medium text-white/60">Email</span>
+                            <span className="relative block">
                                 <input
                                     id="email"
                                     type="email"
+                                    autoComplete="username"
+                                    autoFocus
+                                    required
                                     value={email}
                                     onChange={(e) => setEmail(e.target.value)}
-                                    required
-                                    className="w-full px-4 py-3.5 bg-gray-800/50 border border-gray-700 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent transition-all hover:bg-gray-800/70"
-                                    placeholder="admin@riocut.com"
+                                    placeholder="you@riocut.com"
+                                    className={FIELD}
                                 />
-                            </div>
+                                <Mail className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-white/35 transition peer-focus:text-white/70" />
+                            </span>
+                        </label>
 
-                            <div className="space-y-2">
-                                <label htmlFor="password" className="block text-sm font-medium text-gray-300 flex items-center gap-2">
-                                    <Lock className="w-4 h-4 text-teal-400" />
-                                    Password
-                                </label>
+                        <label className="block">
+                            <span className="mb-1.5 block text-xs font-medium text-white/60">Password</span>
+                            <span className="relative block">
                                 <input
                                     id="password"
-                                    type="password"
+                                    type={show ? 'text' : 'password'}
+                                    autoComplete="current-password"
+                                    required
                                     value={password}
                                     onChange={(e) => setPassword(e.target.value)}
-                                    required
-                                    className="w-full px-4 py-3.5 bg-gray-800/50 border border-gray-700 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent transition-all hover:bg-gray-800/70"
-                                    placeholder="••••••••"
+                                    placeholder="Your password"
+                                    className={`${FIELD} pr-12`}
                                 />
-                            </div>
+                                <Lock className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-white/35 transition peer-focus:text-white/70" />
+                                <button
+                                    type="button"
+                                    onClick={() => setShow((s) => !s)}
+                                    aria-label={show ? 'Hide password' : 'Show password'}
+                                    className="absolute right-2 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-full text-white/40 transition hover:bg-white/10 hover:text-white"
+                                >
+                                    {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                                </button>
+                            </span>
+                        </label>
 
-                            <button
-                                type="submit"
-                                disabled={loading}
-                                className="w-full py-4 px-4 bg-gradient-to-r from-teal-500 to-teal-600 hover:from-teal-600 hover:to-teal-700 text-white font-semibold rounded-xl transition-all duration-300 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed shadow-lg hover:shadow-teal-500/50 hover:scale-[1.02] active:scale-[0.98]"
-                            >
-                                {loading ? (
-                                    <>
-                                        <Loader2 size={20} className="animate-spin" />
-                                        Signing in...
-                                    </>
-                                ) : (
-                                    <>
-                                        <Shield size={18} />
-                                        Sign In to Admin
-                                    </>
-                                )}
-                            </button>
-                        </form>
-
-                        {/* Admin Features */}
-                        <div className="mt-6 p-5 bg-gradient-to-r from-teal-900/20 to-teal-900/20 rounded-xl border border-teal-800/30 backdrop-blur-sm space-y-2">
-                            <p className="text-sm text-teal-300 font-semibold mb-3">Admin Dashboard Features</p>
-                            <div className="space-y-2 text-xs text-gray-400">
-                                <p className="flex items-center gap-2">
-                                    <CheckCircle className="w-4 h-4 text-teal-400" />
-                                    User management & analytics
-                                </p>
-                                <p className="flex items-center gap-2">
-                                    <CheckCircle className="w-4 h-4 text-teal-400" />
-                                    Content moderation tools
-                                </p>
-                                <p className="flex items-center gap-2">
-                                    <CheckCircle className="w-4 h-4 text-teal-400" />
-                                    System monitoring & logs
-                                </p>
-                            </div>
-                        </div>
-
-                        {/* Features Grid */}
-                        <div className="mt-8 flex justify-around gap-3">
-                            <div className="text-center">
-                                <div className="w-12 h-12 bg-teal-500/10 rounded-xl flex items-center justify-center mx-auto mb-2">
-                                    <Users className="w-6 h-6 text-teal-400" />
-                                </div>
-                                <p className="text-xs text-gray-400 font-medium">Users</p>
-                            </div>
-                            <div className="text-center">
-                                <div className="w-12 h-12 bg-teal-500/10 rounded-xl flex items-center justify-center mx-auto mb-2">
-                                    <BarChart3 className="w-6 h-6 text-teal-400" />
-                                </div>
-                                <p className="text-xs text-gray-400 font-medium">Analytics</p>
-                            </div>
-                            <div className="text-center">
-                                <div className="w-12 h-12 bg-teal-500/10 rounded-xl flex items-center justify-center mx-auto mb-2">
-                                    <Settings className="w-6 h-6 text-teal-400" />
-                                </div>
-                                <p className="text-xs text-gray-400 font-medium">Settings</p>
-                            </div>
-                        </div>
-
-                        {/* Footer */}
-                        <div className="mt-8 pt-6 border-t border-gray-800/50">
-                            <p className="text-center text-gray-400 text-sm">
-                                Admin access only. Contact system administrator for credentials.
-                            </p>
-                        </div>
-                    </div>
+                        <button
+                            type="submit"
+                            disabled={loading || !email || !password}
+                            className="group mt-2 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-white font-semibold text-black transition hover:bg-white/85 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                            {loading ? (
+                                <><Loader2 className="h-4 w-4 animate-spin" /> Signing in…</>
+                            ) : (
+                                <>Continue <ArrowRight className="h-4 w-4 transition group-hover:translate-x-0.5" /></>
+                            )}
+                        </button>
+                    </form>
                 </div>
+
+                <p className="mt-6 text-center text-xs text-white/35">Admins only. Ask the site owner if you need access.</p>
             </div>
-        </div>
+        </main>
     );
 }
 
 export default function LoginPage() {
     return (
-        <Suspense fallback={
-            <div className="min-h-screen bg-gray-900 flex items-center justify-center">
-                <Loader2 className="w-8 h-8 animate-spin text-teal-500" />
-            </div>
-        }>
+        <Suspense fallback={<main className="min-h-screen bg-[#0b0d10]" />}>
             <LoginForm />
         </Suspense>
     );

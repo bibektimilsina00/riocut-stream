@@ -63,3 +63,4 @@ data/
 dump.rdb
 test-video-providers.html
 warnings_search.txt
+.next-prod/

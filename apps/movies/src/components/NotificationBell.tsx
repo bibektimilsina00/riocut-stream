@@ -3,8 +3,7 @@
 import { useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
-import { Bell, X, Check, Trash2 } from 'lucide-react';
-import { Button } from '@riocut/ui/components/ui/button';
+import { Bell, X, Check, Trash2, Users } from 'lucide-react';
 import {
     useNotifications,
     useUnreadNotificationsCount,
@@ -33,7 +32,7 @@ export default function NotificationBell() {
     const [showDropdown, setShowDropdown] = useState(false);
 
     // React Query hooks
-    const { data: unreadCount = 0 } = useUnreadNotificationsCount();
+    const { data: unreadCount = 0 } = useUnreadNotificationsCount({ enabled: status === 'authenticated' });
     const { data: notifications = [], isLoading: loading } = useNotifications({
         enabled: showDropdown && status === 'authenticated',
     });
@@ -101,11 +100,13 @@ export default function NotificationBell() {
         <div className="relative">
             <button
                 onClick={() => setShowDropdown(!showDropdown)}
-                className="relative p-2 text-gray-400 hover:text-white transition-colors"
+                aria-label={unreadCount ? `Notifications, ${unreadCount} unread` : 'Notifications'}
+                aria-expanded={showDropdown}
+                className={`relative grid h-10 w-10 place-items-center rounded-full transition ${showDropdown ? 'bg-white/15 text-white' : 'text-white/70 hover:bg-white/10 hover:text-white'}`}
             >
-                <Bell className="w-6 h-6" />
+                <Bell className="h-5 w-5" />
                 {unreadCount > 0 && (
-                    <span className="absolute top-0 right-0 flex items-center justify-center w-5 h-5 text-xs font-bold text-white bg-red-600 rounded-full">
+                    <span className="absolute right-1 top-1 grid h-4 min-w-4 place-items-center rounded-full bg-teal-400 px-1 text-[10px] font-bold text-black ring-2 ring-black/60">
                         {unreadCount > 9 ? '9+' : unreadCount}
                     </span>
                 )}
@@ -113,112 +114,72 @@ export default function NotificationBell() {
 
             {showDropdown && (
                 <>
-                    <div
-                        className="fixed inset-0 z-40"
-                        onClick={() => setShowDropdown(false)}
-                    />
-                    <div className="absolute right-0 mt-2 w-96 bg-gray-900 border border-gray-800 rounded-lg shadow-xl z-50 max-h-[600px] flex flex-col">
-                        {/* Header */}
-                        <div className="flex items-center justify-between p-4 border-b border-gray-800">
-                            <h3 className="text-lg font-semibold text-white">Notifications</h3>
-                            <div className="flex items-center gap-2">
+                    <div className="fixed inset-0 z-40" onClick={() => setShowDropdown(false)} />
+                    <div className="absolute right-0 z-50 mt-3 flex max-h-[min(560px,75vh)] w-[min(24rem,calc(100vw-2rem))] origin-top-right animate-[menu-in_0.18s_ease-out] flex-col overflow-hidden rounded-3xl border border-white/10 bg-neutral-900/85 text-white shadow-[0_30px_70px_-15px_rgba(0,0,0,0.85)] backdrop-blur-2xl backdrop-saturate-150">
+                        <div className="flex items-center justify-between gap-3 py-2.5 pl-5 pr-2.5">
+                            <p className="text-sm font-semibold">
+                                Notifications {unreadCount > 0 && <span className="font-normal text-white/40">· {unreadCount} new</span>}
+                            </p>
+                            <div className="flex items-center gap-1">
                                 {unreadCount > 0 && (
-                                    <button
-                                        onClick={markAllAsRead}
-                                        className="text-sm text-teal-400 hover:text-teal-300"
-                                    >
+                                    <button onClick={markAllAsRead} className="rounded-full px-3 py-1.5 text-xs font-medium text-teal-300 transition hover:bg-white/10">
                                         Mark all read
                                     </button>
                                 )}
-                                <button
-                                    onClick={() => setShowDropdown(false)}
-                                    className="text-gray-400 hover:text-white"
-                                >
-                                    <X className="w-5 h-5" />
+                                <button onClick={() => setShowDropdown(false)} aria-label="Close" className="grid h-8 w-8 place-items-center rounded-full text-white/50 transition hover:bg-white/10 hover:text-white">
+                                    <X className="h-4 w-4" />
                                 </button>
                             </div>
                         </div>
 
-                        {/* Notifications List */}
-                        <div className="flex-1 overflow-y-auto">
+                        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                             {loading ? (
-                                <div className="flex items-center justify-center p-8">
-                                    <div className="w-8 h-8 border-4 border-teal-500 border-t-transparent rounded-full animate-spin"></div>
+                                <div className="space-y-2 p-1">
+                                    {[0, 1, 2].map((k) => <div key={k} className="h-16 animate-pulse rounded-2xl bg-white/[0.05]" />)}
                                 </div>
                             ) : notifications.length === 0 ? (
-                                <div className="text-center p-8 text-gray-400">
-                                    <Bell className="w-12 h-12 mx-auto mb-3 opacity-50" />
-                                    <p>No notifications yet</p>
+                                <div className="px-6 pb-8 pt-4 text-center">
+                                    <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-white/[0.06]">
+                                        <Bell className="h-6 w-6 text-white/50" />
+                                    </span>
+                                    <p className="mt-4 font-medium">You&apos;re all caught up</p>
+                                    <p className="mt-1 text-sm text-white/50">Watch Party invites and updates will show up here.</p>
                                 </div>
                             ) : (
-                                <div className="divide-y divide-gray-800">
-                                    {notifications.map((notification) => (
-                                        <div
-                                            key={notification.id}
-                                            className={`p-4 hover:bg-gray-800/50 transition-colors ${!notification.isRead ? 'bg-teal-900/10' : ''
-                                                }`}
-                                        >
-                                            <div className="flex items-start gap-3">
-                                                <div className="flex-1">
-                                                    <div className="flex items-start justify-between gap-2 mb-1">
-                                                        <h4 className="font-semibold text-white text-sm">
-                                                            {notification.title}
-                                                        </h4>
-                                                        {!notification.isRead && (
-                                                            <div className="w-2 h-2 bg-teal-500 rounded-full mt-1"></div>
-                                                        )}
+                                <ul className="space-y-1">
+                                    {(notifications as Notification[]).map((n) => (
+                                        <li key={n.id} className={`group/n relative flex gap-3 rounded-2xl p-3 transition ${n.isRead ? 'hover:bg-white/[0.06]' : 'bg-white/[0.06] hover:bg-white/[0.09]'}`}>
+                                            <span className={`mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-full ${n.isRead ? 'bg-white/[0.06] text-white/50' : 'bg-gradient-to-br from-teal-300 to-cyan-500 text-black'}`}>
+                                                {n.type === 'watch_invite' ? <Users className="h-4 w-4" /> : <Bell className="h-4 w-4" />}
+                                            </span>
+                                            <div className="min-w-0 flex-1">
+                                                <p className={`text-sm ${n.isRead ? 'text-white/80' : 'font-semibold text-white'}`}>{n.title}</p>
+                                                <p className="mt-0.5 text-sm text-white/55">{n.message}</p>
+                                                <p className="mt-1 text-xs text-white/35">{formatTime(n.createdAt)}</p>
+                                                {n.type === 'watch_invite' && n.roomCode && (
+                                                    <div className="mt-2.5 flex items-center gap-2">
+                                                        <button onClick={() => handleJoinRoom(n)} className="rounded-full bg-white px-4 py-1.5 text-xs font-semibold text-black transition hover:bg-white/85">Join now</button>
+                                                        {!n.isRead && <button onClick={() => markAsRead(n.id)} className="rounded-full px-3 py-1.5 text-xs text-white/60 transition hover:bg-white/10 hover:text-white">Dismiss</button>}
                                                     </div>
-                                                    <p className="text-sm text-gray-300 mb-2">
-                                                        {notification.message}
-                                                    </p>
-                                                    <p className="text-xs text-gray-500">
-                                                        {formatTime(notification.createdAt)}
-                                                    </p>
-
-                                                    {/* Action Buttons for Watch Invites */}
-                                                    {notification.type === 'watch_invite' && notification.roomCode && (
-                                                        <div className="mt-3 flex items-center gap-2">
-                                                            <Button
-                                                                onClick={() => handleJoinRoom(notification)}
-                                                                className="bg-teal-600 hover:bg-teal-700 text-sm py-1 px-3 h-auto"
-                                                            >
-                                                                Join Now
-                                                            </Button>
-                                                            <button
-                                                                onClick={() => markAsRead(notification.id)}
-                                                                className="text-xs text-gray-400 hover:text-white"
-                                                            >
-                                                                Dismiss
-                                                            </button>
-                                                        </div>
-                                                    )}
-                                                </div>
-
-                                                <div className="flex gap-1">
-                                                    {!notification.isRead && (
-                                                        <button
-                                                            onClick={() => markAsRead(notification.id)}
-                                                            className="p-1 text-gray-400 hover:text-teal-400 transition-colors"
-                                                            title="Mark as read"
-                                                        >
-                                                            <Check className="w-4 h-4" />
-                                                        </button>
-                                                    )}
-                                                    <button
-                                                        onClick={() => deleteNotification(notification.id)}
-                                                        className="p-1 text-gray-400 hover:text-red-400 transition-colors"
-                                                        title="Delete"
-                                                    >
-                                                        <Trash2 className="w-4 h-4" />
-                                                    </button>
-                                                </div>
+                                                )}
                                             </div>
-                                        </div>
+                                            <div className="flex shrink-0 flex-col gap-1 opacity-0 transition group-hover/n:opacity-100 focus-within:opacity-100">
+                                                {!n.isRead && (
+                                                    <button onClick={() => markAsRead(n.id)} title="Mark as read" aria-label="Mark as read" className="grid h-7 w-7 place-items-center rounded-full text-white/50 hover:bg-white/10 hover:text-teal-300">
+                                                        <Check className="h-3.5 w-3.5" />
+                                                    </button>
+                                                )}
+                                                <button onClick={() => deleteNotification(n.id)} title="Delete" aria-label="Delete" className="grid h-7 w-7 place-items-center rounded-full text-white/50 hover:bg-white/10 hover:text-rose-300">
+                                                    <Trash2 className="h-3.5 w-3.5" />
+                                                </button>
+                                            </div>
+                                        </li>
                                     ))}
-                                </div>
+                                </ul>
                             )}
                         </div>
                     </div>
+                    <style>{'@keyframes menu-in{from{opacity:0;transform:translateY(-6px) scale(.98)}to{opacity:1;transform:none}}'}</style>
                 </>
             )}
         </div>

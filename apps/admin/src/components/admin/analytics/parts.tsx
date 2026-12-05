@@ -51,10 +51,10 @@ export function downloadCsv(name: string, header: string[], rows: (string | numb
 
 export function Card({ title, hint, action, children, className = '' }: { title?: ReactNode; hint?: string; action?: ReactNode; children: ReactNode; className?: string }) {
     return (
-        <section className={`rounded-2xl border border-gray-800 bg-gray-900/70 p-5 ${className}`}>
+        <section className={`rounded-xl border border-line bg-raised/50 p-4 ${className}`}>
             {(title || action) && (
                 <div className="mb-4 flex items-center justify-between gap-3">
-                    <h2 className="flex items-center gap-2 text-sm font-semibold text-white">
+                    <h2 className="flex items-center gap-2 text-13 font-medium text-fg">
                         {title}
                         {hint && (
                             <span title={hint} className="text-gray-500 hover:text-gray-300">
@@ -74,30 +74,41 @@ export function Kpi({ label, value, cur, prev, invert = false, hint }: { label: 
     const d = delta(cur, prev);
     const good = d === null ? true : invert ? d <= 0 : d >= 0;
     return (
-        <div className="rounded-2xl border border-gray-800 bg-gray-900/70 p-4" title={hint}>
-            <p className="text-xs font-medium text-gray-400">{label}</p>
-            <p className="mt-2 text-2xl font-bold tabular-nums text-white">{value}</p>
-            <p className={`mt-1 flex items-center gap-1 text-xs font-medium ${d === 0 ? 'text-gray-500' : good ? 'text-emerald-400' : 'text-rose-400'}`}>
-                {d === null ? 'new' : d === 0 ? '—' : (
+        <div className="rounded-xl border border-line bg-raised/50 px-4 py-3" title={hint}>
+            <p className="text-xs text-fg-3">{label}</p>
+            <p className="mt-1 text-xl font-semibold tabular-nums text-fg">{value}</p>
+            <p className={`mt-1 flex items-center gap-1 text-xs font-medium ${d === null || d === 0 ? 'text-fg-4' : good ? 'text-emerald-400' : 'text-red-400'}`}>
+                {d === null || d === 0 ? '—' : (
                     <>
                         {d > 0 ? <ArrowUpRight className="h-3.5 w-3.5" /> : <ArrowDownRight className="h-3.5 w-3.5" />}
                         {Math.abs(d).toFixed(d > -10 && d < 10 ? 1 : 0)}%
                     </>
                 )}
-                <span className="font-normal text-gray-500">vs previous</span>
+                <span className="font-normal text-fg-4">vs previous</span>
             </p>
         </div>
     );
 }
 
+export function Delta({ cur, prev, invert }: { cur: number; prev: number; invert?: boolean }) {
+    const d = delta(cur, prev);
+    if (d === null || d === 0 || !isFinite(d)) return <span className="text-xs text-fg-4">—</span>;
+    const good = invert ? d < 0 : d > 0;
+    return (
+        <span className={`inline-flex items-center gap-0.5 text-xs tabular-nums ${good ? 'text-emerald-400' : 'text-red-400'}`}>
+            {d > 0 ? <ArrowUpRight className="h-3 w-3" /> : <ArrowDownRight className="h-3 w-3" />}{Math.abs(d).toFixed(Math.abs(d) < 10 ? 1 : 0)}%
+        </span>
+    );
+}
+
 export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { id: T; label: string }[]; value: T; onChange: (t: T) => void }) {
     return (
-        <div className="flex flex-wrap gap-1 rounded-lg bg-gray-800/60 p-0.5">
+        <div className="flex flex-wrap gap-1 rounded-md border border-line bg-canvas p-0.5">
             {tabs.map((t) => (
                 <button
                     key={t.id}
                     onClick={() => onChange(t.id)}
-                    className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${value === t.id ? 'bg-gray-700 text-white shadow' : 'text-gray-400 hover:text-white'}`}
+                    className={`rounded px-2.5 py-1 text-xs font-medium transition ${value === t.id ? 'bg-raised-hover text-fg' : 'text-fg-3 hover:text-fg'}`}
                 >
                     {t.label}
                 </button>
@@ -108,12 +119,9 @@ export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { id: 
 
 export type BarRow = { name: string; visitors: number; views: number; extra?: number };
 
-/**
- * Ranked list with proportional bars. Clicking a row (when `onPick` is given) filters the whole
- * dashboard by it.
- */
+/** Ranked list with faint proportional bars. Clicking a row (when `onPick` is given) filters the dashboard by it. */
 export function BarList({
-    rows, label = (r) => r.name, metric = 'views', extraLabel, extraFmt = (v) => String(v), onPick, empty = 'No data in this range yet.', csv,
+    rows, label = (r) => r.name, metric = 'views', extraLabel, extraFmt = (v) => String(v), onPick, empty = 'No data in this range yet.', csv, limit = 8, valueLabel = 'Views', hideVisitors, actions,
 }: {
     rows: BarRow[];
     label?: (r: BarRow) => ReactNode;
@@ -123,60 +131,65 @@ export function BarList({
     onPick?: (name: string) => void;
     empty?: string;
     csv?: string;
+    limit?: number;
+    valueLabel?: string;
+    hideVisitors?: boolean;
+    /** Per-row actions, shown on hover at the end of the row. */
+    actions?: (r: BarRow) => ReactNode;
 }) {
     const [all, setAll] = useState(false);
-    if (!rows.length) return <p className="py-8 text-center text-sm text-gray-500">{empty}</p>;
+    if (!rows.length) return <p className="py-10 text-center text-13 text-fg-4">{empty}</p>;
     const max = Math.max(...rows.map((r) => r[metric]), 1);
-    const shown = all ? rows : rows.slice(0, 8);
+    const shown = all ? rows : rows.slice(0, limit);
     return (
         <div>
-            <div className="mb-2 flex justify-between px-1 text-[11px] font-medium uppercase tracking-wider text-gray-500">
-                <span>Name</span>
-                <span className="flex gap-6">
-                    {extraLabel && <span>{extraLabel}</span>}
-                    <span className="w-14 text-right">Visitors</span>
-                    <span className="w-14 text-right">Views</span>
+            <div className="flex justify-between px-2 pb-1.5 text-2xs font-medium uppercase tracking-wide text-fg-4">
+                <span />
+                <span className="flex gap-4">
+                    {extraLabel && <span className="w-16 text-right">{extraLabel}</span>}
+                    {!hideVisitors && <span className="w-14 text-right">Visitors</span>}
+                    <span className="w-14 text-right">{valueLabel}</span>
+                    {actions && <span className="w-7" />}
                 </span>
             </div>
-            <ul className="space-y-1">
+            <ul>
                 {shown.map((r) => (
-                    <li key={r.name}>
+                    <li key={r.name} className="group/row flex items-center gap-1">
                         <button
                             disabled={!onPick}
                             onClick={() => onPick?.(r.name)}
                             title={onPick ? 'Filter by this' : undefined}
-                            className="group relative flex w-full items-center justify-between gap-3 overflow-hidden rounded-lg px-2 py-1.5 text-left text-sm enabled:hover:bg-gray-800/60"
+                            className="group relative flex h-8 min-w-0 flex-1 items-center justify-between gap-3 overflow-hidden rounded-md px-2 text-left text-13 enabled:hover:bg-raised-hover"
                         >
-                            <span className="absolute inset-y-0 left-0 rounded-lg bg-teal-500/15 transition-all" style={{ width: `${(r[metric] / max) * 100}%` }} />
-                            <span className="relative min-w-0 truncate text-gray-200 group-enabled:group-hover:text-white">{label(r)}</span>
-                            <span className="relative flex shrink-0 gap-6 tabular-nums">
-                                {extraLabel && <span className="text-gray-400">{r.extra === undefined ? '—' : extraFmt(r.extra)}</span>}
-                                <span className="w-14 text-right text-gray-400">{fmt(r.visitors)}</span>
-                                <span className="w-14 text-right font-medium text-white">{fmt(r.views)}</span>
+                            <span className="absolute inset-y-1 left-0 rounded bg-white/[0.045]" style={{ width: `${(r[metric] / max) * 100}%` }} />
+                            <span className="relative min-w-0 truncate text-fg-2 group-enabled:group-hover:text-fg">{label(r)}</span>
+                            <span className="relative flex shrink-0 gap-4 tabular-nums">
+                                {extraLabel && <span className="w-16 text-right text-fg-4">{r.extra === undefined ? '—' : extraFmt(r.extra)}</span>}
+                                {!hideVisitors && <span className="w-14 text-right text-fg-3">{fmt(r.visitors)}</span>}
+                                <span className="w-14 text-right text-fg">{fmt(r.views)}</span>
                             </span>
                         </button>
+                        {actions && <span className="flex w-7 shrink-0 justify-center opacity-0 transition focus-within:opacity-100 group-hover/row:opacity-100">{actions(r)}</span>}
                     </li>
                 ))}
             </ul>
-            <div className="mt-2 flex items-center justify-between">
-                {rows.length > 8 ? (
-                    <button onClick={() => setAll((a) => !a)} className="text-xs font-medium text-teal-400 hover:text-teal-300">
-                        {all ? 'Show less' : `Show all ${rows.length}`}
-                    </button>
-                ) : <span />}
-                {csv && (
-                    <button
-                        onClick={() => downloadCsv(csv, ['name', 'visitors', 'views', ...(extraLabel ? [extraLabel] : [])], rows.map((r) => [r.name, r.visitors, r.views, ...(extraLabel ? [r.extra ?? ''] : [])]))}
-                        className="flex items-center gap-1 text-xs text-gray-500 hover:text-gray-300"
-                    >
-                        <Download className="h-3 w-3" /> CSV
-                    </button>
-                )}
-            </div>
+            {(rows.length > limit || csv) && (
+                <div className="mt-2 flex items-center justify-between px-2">
+                    {rows.length > limit ? (
+                        <button onClick={() => setAll((a) => !a)} className="text-xs text-fg-3 hover:text-fg">{all ? 'Show less' : `Show all ${rows.length}`}</button>
+                    ) : <span />}
+                    {csv && (
+                        <button
+                            onClick={() => downloadCsv(csv, ['name', 'visitors', 'views', ...(extraLabel ? [extraLabel] : [])], rows.map((r) => [r.name, r.visitors, r.views, ...(extraLabel ? [r.extra ?? ''] : [])]))}
+                            className="flex items-center gap-1 text-xs text-fg-4 hover:text-fg-2"
+                        ><Download className="h-3 w-3" /> CSV</button>
+                    )}
+                </div>
+            )}
         </div>
     );
 }
 
 export function Empty({ children }: { children: ReactNode }) {
-    return <p className="py-8 text-center text-sm text-gray-500">{children}</p>;
+    return <p className="py-10 text-center text-13 text-fg-4">{children}</p>;
 }

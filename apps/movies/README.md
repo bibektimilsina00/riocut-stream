@@ -122,7 +122,7 @@
 ### 📊 Analytics & Performance
 
 - **Google Analytics 4** - Comprehensive user insights and behavior tracking
-- **Umami Analytics** - Privacy-focused, lightweight analytics alternative
+- **First-party analytics** - Built in (`@riocut/analytics`), shown in the admin dashboard
 - **Web Vitals Tracking** - LCP, FID, CLS monitoring with real-time metrics
 - **Sentry Integration** - Error tracking and performance monitoring
 - **Provider Health Checks** - Automatic video source monitoring and failover
@@ -331,8 +331,6 @@ NEXT_PUBLIC_BASE_URL="http://localhost:8000"
 # 📊 ANALYTICS (Optional)
 # ==================
 NEXT_PUBLIC_GA_MEASUREMENT_ID="G-XXXXXXXXXX"
-NEXT_PUBLIC_UMAMI_WEBSITE_ID="your-umami-id"
-NEXT_PUBLIC_UMAMI_URL="https://analytics.umami.is"
 
 # ==================
 # 🔴 ERROR TRACKING (Optional)
@@ -363,8 +361,6 @@ REDIS_URL="redis://localhost:6379"
 | `TMDB_API_KEY` | ✅ | The Movie Database API key | - |
 | `NEXT_PUBLIC_APP_URL` | ✅ | Public app URL for SEO | - |
 | `NEXT_PUBLIC_GA_MEASUREMENT_ID` | ⚪ | Google Analytics 4 ID | - |
-| `NEXT_PUBLIC_UMAMI_WEBSITE_ID` | ⚪ | Umami Analytics website ID | - |
-| `NEXT_PUBLIC_UMAMI_URL` | ⚪ | Umami Analytics server URL | https://analytics.umami.is |
 | `SENTRY_DSN` | ⚪ | Sentry error tracking | - |
 | `REDIS_URL` | ⚪ | Redis cache connection | - |
 
@@ -381,11 +377,7 @@ REDIS_URL="redis://localhost:6379"
 2. Create a property
 3. Get your GA4 Measurement ID
 
-**Umami Analytics:**
-1. Visit [umami.is](https://umami.is/) or use [cloud.umami.is](https://cloud.umami.is/)
-2. Create an account and website
-3. Get your Website ID from the script tag
-4. Set `NEXT_PUBLIC_UMAMI_WEBSITE_ID` to your website ID
+**Analytics:** built in. Every app mounts `<Analytics />` from `@riocut/analytics/tracker`; reports are in the admin dashboard.
 
 ---
 
@@ -659,7 +651,6 @@ REGISTRY_TOKEN       - GitHub Container Registry token
 NEXTAUTH_SECRET      - NextAuth JWT secret
 TMDB_API_KEY         - TMDB API key
 SENTRY_DSN          - Sentry error tracking (optional)
-UMAMI_WEBSITE_ID    - Umami Analytics website ID (optional)
 ```
 
 **Variables:**

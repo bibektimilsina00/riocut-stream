@@ -925,10 +925,10 @@ function WatchTogetherContent() {
 
     if (isConnecting) {
         return (
-            <div className="min-h-screen bg-gray-950 flex items-center justify-center">
+            <div className="flex min-h-screen items-center justify-center text-white">
                 <div className="text-center">
-                    <div className="w-16 h-16 border-4 border-teal-500 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-                    <p className="text-white text-lg">Joining room...</p>
+                    <div className="mx-auto mb-4 h-12 w-12 animate-spin rounded-full border-2 border-white/15 border-t-teal-300"></div>
+                    <p className="text-white/70">Joining room…</p>
                 </div>
             </div>
         );
@@ -936,14 +936,15 @@ function WatchTogetherContent() {
 
     if (error) {
         return (
-            <div className="min-h-screen bg-gray-950 flex items-center justify-center p-4">
-                <div className="bg-red-900/20 border border-red-500 rounded-lg p-8 max-w-md text-center">
-                    <X className="w-16 h-16 text-red-500 mx-auto mb-4" />
-                    <h2 className="text-2xl font-bold text-white mb-2">Error</h2>
-                    <p className="text-gray-300 mb-6">{error}</p>
-                    <Button onClick={() => router.push('/')} className="bg-teal-600 hover:bg-teal-700">
-                        Go Back Home
-                    </Button>
+            <div className="flex min-h-screen items-center justify-center p-6 text-white">
+                <div className="max-w-md text-center">
+                    <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-white/[0.06]"><Users className="h-6 w-6 text-white/60" /></span>
+                    <h2 className="mt-5 text-2xl font-semibold">Can&apos;t open this room</h2>
+                    <p className="mt-2 text-white/55">{error === 'Missing room code or username' ? 'This link is missing its room code. Start a party from any title page, or ask your friend for a fresh link.' : error}</p>
+                    <div className="mt-8 flex flex-wrap justify-center gap-3">
+                        <button onClick={() => router.push('/watch-party')} className="flex h-12 items-center rounded-full bg-white px-6 font-semibold text-black transition hover:bg-white/85">How Watch Party works</button>
+                        <button onClick={() => router.push('/')} className="flex h-12 items-center rounded-full border border-white/15 bg-white/10 px-6 font-semibold transition hover:bg-white/20">Home</button>
+                    </div>
                 </div>
             </div>
         );

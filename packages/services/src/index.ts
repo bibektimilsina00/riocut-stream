@@ -12,3 +12,5 @@ export * from './tmdbKey.service';
 export * from './matchComment.service';
 export * from './chatModeration';
 export * from './livePresence.service';
+export * from './moderation.service';
+export * from './takedown';

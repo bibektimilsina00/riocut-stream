@@ -2,7 +2,6 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentType, type CSSProperties, type MouseEvent } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 
 interface Tab { href: string; label: string; icon: ComponentType<{ className?: string; style?: CSSProperties }>; external?: boolean; /** Round icon button after a divider (search). */ iconOnly?: boolean }
 
@@ -10,8 +9,6 @@ const EASE = 'cubic-bezier(0.65, 0, 0.25, 1)';
 const LEAD = `0.38s ${EASE}`;
 const TRAIL = `0.5s ${EASE} 0.05s`;
 const SETTLE = `0.4s ${EASE}`;
-// Let the pill get going before the new page renders; a heavy render mid-slide would drop frames.
-const NAV_DELAY_MS = 180;
 
 // The pill reaches past the tab so the icon fits in front of the label without the tabs ever changing width.
 const PAD_LEFT = 12;
@@ -36,18 +33,11 @@ export default function LiquidTabs({ links, active }: { links: Tab[]; active: st
     // Moves on click, before the new page has loaded; follows the real route when it changes.
     const [target, setTarget] = useState(active);
     useEffect(() => setTarget(active), [active]);
-    const router = useRouter();
-    const pending = useRef(0);
-    useEffect(() => () => window.clearTimeout(pending.current), []);
 
+    // Move the pill now and let <Link> navigate straight away (it also prefetches); no artificial delay.
     const go = (e: MouseEvent, href: string) => {
-        // Leave new-tab / modified clicks to the browser.
         if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-        e.preventDefault();
-        if (href === target) return;
         setTarget(href);
-        window.clearTimeout(pending.current);
-        pending.current = window.setTimeout(() => router.push(href), NAV_DELAY_MS);
     };
 
     const [box, setBox] = useState<Box | null>(null);

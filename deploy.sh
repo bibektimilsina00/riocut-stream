@@ -42,7 +42,7 @@ echo "  admin → ${RIOCUT_ADMIN_IMAGE_NAME:-<unset>}"
 # so the in-use images stay. Volumes (postgres data) never touched.
 log "Disk hygiene (volumes preserved, apps still serving)"
 df -h / | awk 'NR==2 {printf "  before: %s used of %s (%s)\n", $3, $2, $5}'
-docker image prune -af     >/dev/null 2>&1 || true
+docker image prune -f      >/dev/null 2>&1 || true  # dangling only: keep the previous release for rollback
 docker container prune -f  >/dev/null 2>&1 || true
 docker network prune -f    >/dev/null 2>&1 || true
 docker builder prune -af   >/dev/null 2>&1 || true
@@ -108,21 +108,25 @@ docker compose run --rm --remove-orphans "${APPS[0]}" sh -c \
     'cd packages/db && npx --yes prisma@6.17.1 migrate deploy --schema=./prisma/schema.prisma' \
     || warn "prisma migrate failed — continuing (manual fix may be needed)"
 
-# ---------- rolling per-app: stop → rm → prune → pull → up ---------
-# 24GB VPS can't fit 5 × ~2GB images × 2 versions during a global pull,
-# so we do it one app at a time. Stopping the old container first frees
-# the old image for pruning, which makes room for the new pull. Per-app
-# blip ~30-60s (pull + start); other 4 apps keep serving meanwhile.
+# ---------- rolling per-app: pull → recreate → keep previous image -------
+# Pull first while the old container keeps serving, then recreate it in place,
+# so each app is only down for its restart (seconds). The disk has room for two
+# versions per app; older ones are removed, keeping the previous release for rollback.
 
-log "Rolling per-app replace (frees old image before updating new)"
+keep_two_images() {
+    local repo=${1%:*}
+    docker image ls "$repo" --format '{{.CreatedAt}}|{{.Repository}}:{{.Tag}}' \
+        | sort -r | tail -n +3 | cut -d'|' -f2 \
+        | xargs -r docker image rm >/dev/null 2>&1 || true
+}
+
+log "Rolling per-app replace (pull first, then recreate)"
 for app in "${APPS[@]}"; do
     echo "  → ${app}"
-    docker compose stop "$app" 2>/dev/null || true
-    docker compose rm -f "$app" 2>/dev/null || true
-    # Prune now: previous image of THIS app has no container → reclaimable.
-    docker image prune -af >/dev/null 2>&1 || true
     ensure_image "$app"
     docker compose up -d --wait --remove-orphans "$app"
+    img_var="RIOCUT_${app^^}_IMAGE_NAME"; [[ $app == movies ]] && img_var=RIOCUT_IMAGE_NAME
+    [[ -n "${!img_var:-}" ]] && keep_two_images "${!img_var}"
 done
 
 # ---------- health checks ------------------------------------------

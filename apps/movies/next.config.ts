@@ -54,6 +54,8 @@ const nextConfig: NextConfig = {
   },
   // Enable standalone output for Docker
   output: 'standalone',
+  // Lets a production build run next to `next dev` (NEXT_DIST_DIR=.next-prod); unset in Docker.
+  distDir: process.env.NEXT_DIST_DIR || '.next',
   // Performance optimizations
   experimental: {
     optimizeCss: true,
@@ -278,44 +280,8 @@ const nextConfig: NextConfig = {
       type: 'filesystem',
     };
 
-    // Optimize bundle splitting
-    if (!dev && !isServer) {
-      config.optimization = {
-        ...config.optimization,
-        moduleIds: 'deterministic',
-        runtimeChunk: 'single',
-        splitChunks: {
-          chunks: 'all',
-          cacheGroups: {
-            default: false,
-            vendors: false,
-            // Vendor chunk for node_modules
-            vendor: {
-              name: 'vendor',
-              chunks: 'all',
-              test: /node_modules/,
-              priority: 20,
-            },
-            // Common chunks
-            common: {
-              name: 'common',
-              minChunks: 2,
-              chunks: 'all',
-              priority: 10,
-              reuseExistingChunk: true,
-              enforce: true,
-            },
-            // React and related libraries
-            react: {
-              name: 'react',
-              test: /[\\/]node_modules[\\/](react|react-dom|scheduler|prop-types)[\\/]/,
-              chunks: 'all',
-              priority: 30,
-            },
-          },
-        },
-      };
-    }
+    // Bundle splitting is left to Next's defaults: they ship each route only the libraries it uses.
+    // (A custom single `vendor` chunk used to force ~430 KB of JS onto every page.)
 
     // NOTE: do NOT set `symlinks: false` here. pnpm uses symlinks; disabling
     // their resolution causes webpack to bundle two copies of any package

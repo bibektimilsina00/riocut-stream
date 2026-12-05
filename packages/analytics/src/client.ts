@@ -1,6 +1,12 @@
 'use client';
 
-import posthog from 'posthog-js';
+import type { PostHog } from 'posthog-js';
+
+// posthog-js (~100 KB gzipped) is loaded only when a token is configured, so visitors don't
+// download it for nothing. `ready` resolves once it has initialised; it never does without a token.
+let ph: PostHog | undefined;
+let markReady: (p: PostHog) => void = () => {};
+export const ready = new Promise<PostHog>((resolve) => (markReady = resolve));
 
 export type RiocutApp = 'movies' | 'sports' | 'tv' | 'blog' | 'admin';
 
@@ -17,28 +23,31 @@ export function initPostHog(app: RiocutApp) {
         return; // production: no-op
     }
 
-    posthog.init(TOKEN, {
-        // First-party proxy (next.config rewrites) so ad blockers don't drop events.
-        api_host: '/ingest',
-        ui_host: process.env.NEXT_PUBLIC_POSTHOG_HOST || 'https://us.posthog.com',
-        defaults: '2026-08-30',
-        capture_exceptions: true,
-        // Lets server-side errors/events link back to this browser session.
-        tracing_headers: [window.location.hostname],
-        // Same anonymous id across riocut.com and *.riocut.com.
-        cross_subdomain_cookie: true,
-        debug: process.env.NODE_ENV === 'development',
+    void import('posthog-js').then(({ default: posthog }) => {
+        posthog.init(TOKEN, {
+            // First-party proxy (next.config rewrites) so ad blockers don't drop events.
+            api_host: '/ingest',
+            ui_host: process.env.NEXT_PUBLIC_POSTHOG_HOST || 'https://us.posthog.com',
+            defaults: '2026-08-30',
+            capture_exceptions: true,
+            // Lets server-side errors/events link back to this browser session.
+            tracing_headers: [window.location.hostname],
+            // Same anonymous id across riocut.com and *.riocut.com.
+            cross_subdomain_cookie: true,
+            debug: process.env.NODE_ENV === 'development',
     });
     posthog.register({ app });
+    ph = posthog;
+    markReady(posthog);
+    });
 }
 
 /** Safe capture: a no-op when PostHog isn't initialised. */
 export function track(event: string, properties?: Record<string, unknown>) {
-    if (posthog.__loaded) posthog.capture(event, properties);
+    ph?.capture(event, properties);
 }
 
 export function trackError(error: unknown, properties?: Record<string, unknown>) {
-    if (posthog.__loaded) posthog.captureException(error, properties);
+    ph?.captureException(error, properties);
 }
 
-export { posthog };

@@ -49,8 +49,10 @@ export function useNotifications(options?: Omit<UseQueryOptions<Notification[], 
     });
 }
 
-export function useUnreadNotificationsCount() {
+/** Pass `enabled: false` for signed-out visitors: the endpoint would only answer 401, every minute. */
+export function useUnreadNotificationsCount({ enabled = true }: { enabled?: boolean } = {}) {
     return useQuery({
+        enabled,
         queryKey: notificationKeys.count(),
         queryFn: async () => {
             const response = await notificationsApi.get<{ count: number }>('?countOnly=true');

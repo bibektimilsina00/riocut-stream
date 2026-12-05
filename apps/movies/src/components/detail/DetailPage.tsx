@@ -13,7 +13,7 @@ import Breadcrumb from '@/components/Breadcrumb';
 import { AmbientShell, BackToTop } from '@/components/home/Ambient';
 import { useDominantColor } from '@/components/home/Hero';
 import { Row } from '@/components/home/Row';
-import { tmdb } from '@/components/home/tmdb';
+import { tmdb, detailKey, detailParams } from '@/components/home/tmdb';
 import { getImageUrl } from '@/lib/api/tmdb';
 import type { MediaItem } from '@/lib/api/tmdb';
 import { addToHistory, addToWatchlist, isInWatchlist, removeFromWatchlist } from '@/lib/storage';
@@ -95,13 +95,10 @@ export default function DetailPage({ type, id }: { type: Type; id: number }) {
     const [together, setTogether] = useState(false);
 
     const { data: d, isLoading, isError, refetch } = useQuery({
-        queryKey: ['detail', type, id],
+        queryKey: detailKey(type, id),
         enabled: !!id,
         staleTime: 60 * 60_000,
-        queryFn: () => tmdb<Details>(`${type}/${id}`, {
-            append_to_response: `credits,videos,recommendations,similar,images,${type === 'movie' ? 'release_dates' : 'content_ratings'}`,
-            include_image_language: 'en,null',
-        }),
+        queryFn: () => tmdb<Details>(`${type}/${id}`, detailParams(type)),
     });
 
     const watchHref = `/${type}/${id}/watch`;

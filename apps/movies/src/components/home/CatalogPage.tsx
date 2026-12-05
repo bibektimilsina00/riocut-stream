@@ -15,7 +15,7 @@ import { AmbientShell, BackToTop } from '@/components/home/Ambient';
 import { useStreamingServices } from '@/components/home/Row';
 import PosterGrid, { gridKey, type GridData } from '@/components/home/PosterGrid';
 import type { DropdownOption } from '@/components/home/Dropdown';
-import { MOVIE_GENRES, TV_GENRES, tmdb, titleOf } from '@/components/home/tmdb';
+import { MOVIE_GENRES, TV_GENRES, tmdb, titleOf, pickHero, catalogHeroPath } from '@/components/home/tmdb';
 import { getImageUrl } from '@/lib/api/tmdb';
 import type { MediaItem } from '@/lib/api/tmdb';
 
@@ -35,7 +35,7 @@ const CONFIG = {
         noun: 'movie',
         genres: MOVIE_GENRES,
         yearParam: 'primary_release_year',
-        hero: 'trending/movie/day',
+        hero: catalogHeroPath('movie'),
         sorts: {
             popular: { label: 'Popular', params: { sort_by: 'popularity.desc' } },
             top: { label: 'Top Rated', params: { sort_by: 'vote_average.desc', 'vote_count.gte': 500 } },
@@ -51,7 +51,7 @@ const CONFIG = {
         noun: 'show',
         genres: TV_GENRES,
         yearParam: 'first_air_date_year',
-        hero: 'trending/tv/day',
+        hero: catalogHeroPath('tv'),
         sorts: {
             popular: { label: 'Popular', params: { sort_by: 'popularity.desc' } },
             top: { label: 'Top Rated', params: { sort_by: 'vote_average.desc', 'vote_count.gte': 300 } },
@@ -144,7 +144,7 @@ export default function CatalogPage({ type }: { type: 'movie' | 'tv' }) {
     const { data: trending = [] } = useQuery({
         queryKey: ['catalog-hero', type],
         staleTime: 10 * 60_000,
-        queryFn: () => tmdb<Page>(cfg.hero).then((r) => r.results.filter((m) => m.backdrop_path && m.overview).slice(0, 8)),
+        queryFn: () => tmdb<Page>(cfg.hero).then(pickHero),
     });
     const onColor = useCallback((c: string) => setAmbient(c), []);
 

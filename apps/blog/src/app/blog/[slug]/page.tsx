@@ -34,12 +34,12 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
     const siteUrl = process.env.NEXT_PUBLIC_BASE_URL || siteConfig.url;
     const postUrl = `${siteUrl}/blog/${post.slug}`;
-    const imageUrl = post.featuredImage ||
+    const imageUrl = post.ogImage || post.featuredImage ||
         (post.mediaBackdropPath ? `https://image.tmdb.org/t/p/original${post.mediaBackdropPath}` : null) ||
         `${siteUrl}/og-image-blog.jpg`;
 
     // Create rich meta description
-    const metaDescription = post.excerpt ||
+    const metaDescription = post.metaDescription || post.excerpt ||
         `Read our comprehensive review and analysis of ${post.mediaTitle || post.title}. ${post.category} insights, ratings, cast details and more on Riocut Blog.`;
 
     // Generate rich keywords
@@ -47,7 +47,13 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
         ...seoKeywords.blog,
         post.category.toLowerCase(),
         ...(post.tags || []).map(tag => tag.toLowerCase()),
+        ...(post.keywords || []).map(k => k.toLowerCase()),
     ];
+    // Set in the admin editor's SEO section.
+    const robots = (post.robotsMeta || 'index,follow').toLowerCase();
+    const index = !robots.includes('noindex');
+    const follow = !robots.includes('nofollow');
+    const seoTitle = post.metaTitle || post.title;
 
     if (post.mediaTitle) {
         baseKeywords.push(
@@ -58,13 +64,13 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     }
 
     return {
-        title: `${post.title} | Riocut Blog - Movie & TV Reviews`,
+        title: `${seoTitle} | Riocut Blog - Movie & TV Reviews`,
         description: metaDescription,
         keywords: baseKeywords.join(', '),
 
         // Open Graph
         openGraph: {
-            title: post.title,
+            title: seoTitle,
             description: metaDescription,
             type: 'article',
             siteName: siteConfig.name,
@@ -87,7 +93,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
         // Twitter Card
         twitter: {
             card: 'summary_large_image',
-            title: post.title,
+            title: seoTitle,
             description: metaDescription,
             images: [imageUrl],
             creator: '@riocut',
@@ -96,11 +102,11 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
         // Additional SEO
         robots: {
-            index: true,
-            follow: true,
+            index,
+            follow,
             googleBot: {
-                index: true,
-                follow: true,
+                index,
+                follow,
                 'max-video-preview': -1,
                 'max-image-preview': 'large',
                 'max-snippet': -1,
@@ -109,7 +115,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
         // Canonical URL
         alternates: {
-            canonical: postUrl,
+            canonical: post.canonicalUrl || postUrl,
         },
 
         // Article metadata

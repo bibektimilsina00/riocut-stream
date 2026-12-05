@@ -4,6 +4,8 @@ import bcrypt from 'bcryptjs';
 import { prisma } from '@riocut/db';
 import { createAuthConfig, type AuthFactoryOptions } from './config';
 
+const ROLE_RECHECK_MS = 60_000;
+
 export function createAuth(opts: AuthFactoryOptions = {}) {
     const baseConfig = createAuthConfig(opts);
     const config: NextAuthConfig = {
@@ -17,7 +19,7 @@ export function createAuth(opts: AuthFactoryOptions = {}) {
                     if (!email || !password) return null;
 
                     const user = await prisma.user.findUnique({ where: { email } });
-                    if (!user) return null;
+                    if (!user || user.isBanned || !user.isActive) return null;
 
                     const passwordsMatch = await bcrypt.compare(password, user.password);
                     if (!passwordsMatch) return null;
@@ -27,6 +29,24 @@ export function createAuth(opts: AuthFactoryOptions = {}) {
             }),
         ],
         session: { strategy: 'jwt' },
+        callbacks: {
+            ...baseConfig.callbacks,
+            // Re-read role and ban state from the database at most once a minute, so a ban or a role
+            // change applies within a minute instead of when the login expires. Returning null ends
+            // the session (banned, deactivated or deleted users are signed out).
+            async jwt(params) {
+                const token = (await baseConfig.callbacks!.jwt!(params)) as Record<string, unknown> | null;
+                if (!token?.id) return token;
+                const now = Date.now();
+                if (!params.user && typeof token.checkedAt === 'number' && now - token.checkedAt < ROLE_RECHECK_MS) return token;
+                const fresh = await prisma.user
+                    .findUnique({ where: { id: String(token.id) }, select: { role: true, isBanned: true, isActive: true } })
+                    .catch(() => undefined); // DB hiccup: keep the current token rather than signing everyone out
+                if (fresh === undefined) return token;
+                if (!fresh || fresh.isBanned || !fresh.isActive) return null;
+                return { ...token, role: fresh.role, checkedAt: now };
+            },
+        },
     };
 
     return NextAuth(config);
